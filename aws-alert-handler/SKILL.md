@@ -55,6 +55,10 @@ For webhook-based delivery (SNS → OpenClaw `/hooks/aws-alert`) see
 
 ## Normalized output shape
 
+Conforms to the shared [`normalized-alert-v0`](../interfaces/normalized-alert-v0.md)
+interface. Summary below; full contract in the interface doc.
+
+
 ```json
 {
   "source": "security-hub",
