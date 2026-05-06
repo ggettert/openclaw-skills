@@ -55,7 +55,7 @@ Delegate when *all* of these are true:
 - If **no skill fits after all fallbacks**, say so and offer to handle it inline.
 
 *Step 1 — check plugin defaults.* If this plugin's config
-(`delegate-to-specialist`) is set, walk `defaultMappings` in order and pick
+(`bot-delegate-specialists`) is set, walk `defaultMappings` in order and pick
 the first whose `intent` matches the user's request. Two matching forms:
 
 - *Plain string* — case-insensitive substring match against the user's
@@ -116,7 +116,7 @@ When a skill is chosen:
      (typically `sonnet`). Override to `opus` for hard reasoning,
      contested judgment calls, or security-sensitive work; `haiku` for
      fast scan/summarize when available.
-   - `runtime`: `subagent`
+   - `runtime`: `subagent` *(valid `sessions_spawn` parameter)*
    - `agentId`: only if the matched mapping specifies one *and* it
      appears in plugin config `allowedAgentIds`. Otherwise omit (spawns
      an isolated native subagent inheriting the current agent).
@@ -127,6 +127,10 @@ When a skill is chosen:
    - `label`: short descriptor like `pr-review-196` for traceability
    - Always record the `childSessionKey` and the deliverable file path
      returned by `sessions_spawn` for use in interrupt recovery.
+   - *Bias the subagent immediately:* name the target skill explicitly
+     in the task (e.g. `Use the \`structured-pr-review\` skill to...`).
+     This avoids relying on the subagent to re-derive what you've
+     already decided.
 
    If `sessions_spawn` itself fails (bad agentId, runtime error), catch
    the error, tell the user, and offer to handle the request inline.
@@ -174,11 +178,6 @@ never arrived:**
 
 Do *not* silently drop a pending subagent because the user asked something
 else. Always close the loop.
-
-When writing the spawn task, name the skill explicitly (e.g. `Use the
-\`structured-pr-review\` skill to...`). This biases the subagent's skill
-selection immediately rather than relying on it to re-derive what you've
-already decided.
 
 ## Managing your mappings
 

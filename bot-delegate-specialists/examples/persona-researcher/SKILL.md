@@ -5,7 +5,7 @@ description: >
   findings with citations, and write a structured report to a file. Use
   when asked for thorough research, a comprehensive overview, or a
   comparative analysis of a topic. Also invoked indirectly by the
-  `delegate-to-specialist` dispatcher when no canonical research skill
+  dispatcher skills when no canonical research skill
   is installed. Returns structured markdown with cited sources.
 ---
 

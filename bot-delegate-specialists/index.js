@@ -2,7 +2,7 @@
 // await required by the plugin loader). Tries the canonical specifier first so
 // the absolute fallback is only used for local-linked development installs.
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,8 +29,13 @@ function readConfig(cfgPath) {
 
 function writeConfig(cfgPath, cfg) {
   const tmpPath = `${cfgPath}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(cfg, null, 2));
-  renameSync(tmpPath, cfgPath);
+  try {
+    writeFileSync(tmpPath, JSON.stringify(cfg, null, 2));
+    renameSync(tmpPath, cfgPath);
+  } catch (err) {
+    try { unlinkSync(tmpPath); } catch { /* best-effort cleanup */ }
+    throw err;
+  }
 }
 
 function cfgPath() {
@@ -38,7 +43,7 @@ function cfgPath() {
 }
 
 function getMappings(cfg) {
-  return cfg?.plugins?.entries?.['bot-delegate-specialists']?.config?.defaultMappings;
+  return cfg?.plugins?.entries?.['bot-delegate-specialists']?.config?.defaultMappings ?? [];
 }
 
 export default definePluginEntry({
