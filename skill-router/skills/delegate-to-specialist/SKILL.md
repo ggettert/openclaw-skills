@@ -41,16 +41,14 @@ Delegate when *all* of these are true:
 
 ## How to pick the right skill
 
-*Step 0 — read your plugin config.* Fetch the current configuration
-using the `gateway` tool:
+*Step 0 — read your plugin config.* Call the `gateway` tool with
+`action: config.get` (no params). Navigate to
+`plugins.entries.skill-router.config` in the response to get
+`defaultMappings`, `allowedAgentIds`, `defaultModel`, and
+`runTimeoutSeconds`.
 
-```
-action: config.get
-path: plugins.entries.skill-router.config
-```
-
-This gives you `defaultMappings`, `allowedAgentIds`, `defaultModel`, and
-`runTimeoutSeconds`. If the path returns nothing, these seeded defaults apply:
+If `defaultMappings` is missing or empty, the user has not added custom
+mappings — use these seeded defaults:
 
 | Intent | Skill | Model |
 |---|---|---|
