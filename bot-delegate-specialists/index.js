@@ -69,7 +69,7 @@ export default definePluginEntry({
           .action(() => {
             try {
               const configuredMappings = getMappings(readConfig(cfgPath()));
-              if (!configuredMappings || configuredMappings.length === 0) {
+              if (configuredMappings.length === 0) {
                 console.log('No custom mappings configured. Plugin defaults are active.');
                 return;
               }
@@ -130,7 +130,7 @@ export default definePluginEntry({
               const path = cfgPath();
               const cfg = readConfig(path);
               const configuredMappings = getMappings(cfg);
-              if (!configuredMappings || index < 0 || index >= configuredMappings.length) {
+              if (index < 0 || index >= configuredMappings.length) {
                 console.error(`No mapping at index ${index}. Run 'dispatcher mappings list' to see indexes.`);
                 process.exit(1);
               }
