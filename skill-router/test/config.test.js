@@ -95,6 +95,16 @@ test('getMappings: returns configured mappings', () => {
   assert.deepEqual(getMappings(cfg), mappings);
 });
 
+test('getMappings: returns a copy — mutating result does not affect stored config', () => {
+  const cfg = { plugins: { entries: { 'skill-router': { config: { defaultMappings: [
+    { intent: 'a', skill: 'sa', model: 'sonnet' },
+  ] } } } } };
+  // Mutate the returned array
+  getMappings(cfg).splice(0, 1);
+  // Stored value must be unaffected
+  assert.equal(getMappings(cfg).length, 1, 'getMappings should return a copy, not a live ref');
+});
+
 // --- setMappings ---
 
 test('setMappings: creates nested path if missing', () => {
@@ -104,39 +114,30 @@ test('setMappings: creates nested path if missing', () => {
   assert.deepEqual(cfg.plugins.entries['skill-router'].config.defaultMappings, mappings);
 });
 
-test('setMappings: stored value is independent of original array', () => {
+test('setMappings: overwrites existing mappings', () => {
   const cfg = {};
-  const original = [{ intent: 'a', skill: 'b', model: 'sonnet' }];
-  setMappings(cfg, [...original]);
-  // Mutate what was passed — stored value should be unaffected
-  getMappings(cfg).splice(0, 1);
-  // original array untouched
-  assert.equal(original.length, 1);
-  // cfg still has the mapping (getMappings returns a new ?? [] each time if empty, so re-check via cfg directly)
+  setMappings(cfg, [{ intent: 'a', skill: 'sa', model: 'sonnet' }]);
+  setMappings(cfg, [{ intent: 'b', skill: 'sb', model: 'opus' }]);
+  assert.equal(getMappings(cfg).length, 1);
+  assert.equal(getMappings(cfg)[0].intent, 'b');
 });
 
 // --- remove pattern (copy, splice, setMappings) ---
 
-test('remove: using copy + setMappings does not corrupt cfg', () => {
+test('remove: copy+splice+setMappings writes correct state', () => {
   const cfg = {};
-  const mappings = [
+  setMappings(cfg, [
     { intent: 'a', skill: 'sa', model: 'sonnet' },
     { intent: 'b', skill: 'sb', model: 'sonnet' },
-  ];
-  setMappings(cfg, [...mappings]);
-
-  // Simulate the remove action
+  ]);
   const updated = [...getMappings(cfg)];
   updated.splice(0, 1);
   setMappings(cfg, updated);
-
   assert.equal(getMappings(cfg).length, 1);
   assert.equal(getMappings(cfg)[0].intent, 'b');
-  // Original mappings array unaffected
-  assert.equal(mappings.length, 2);
 });
 
-test('remove: original mappings array unaffected after remove', () => {
+test('remove: original input array is unaffected', () => {
   const cfg = {};
   const original = [
     { intent: 'x', skill: 'sx', model: 'sonnet' },
@@ -146,7 +147,18 @@ test('remove: original mappings array unaffected after remove', () => {
   const updated = [...getMappings(cfg)];
   updated.splice(1, 1);
   setMappings(cfg, updated);
-  // original untouched
-  assert.equal(original.length, 2);
+  assert.equal(original.length, 2, 'original array must be unaffected');
   assert.equal(original[1].intent, 'y');
+});
+
+// --- add pattern ---
+
+test('add: appending to existing mappings preserves prior entries', () => {
+  const cfg = {};
+  setMappings(cfg, [{ intent: 'a', skill: 'sa', model: 'sonnet' }]);
+  const existing = getMappings(cfg);
+  setMappings(cfg, [...existing, { intent: 'b', skill: 'sb', model: 'opus' }]);
+  assert.equal(getMappings(cfg).length, 2);
+  assert.equal(getMappings(cfg)[0].intent, 'a');
+  assert.equal(getMappings(cfg)[1].intent, 'b');
 });

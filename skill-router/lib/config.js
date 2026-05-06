@@ -33,7 +33,8 @@ export function writeConfig(filePath, cfg) {
 }
 
 export function getMappings(cfg) {
-  return cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [];
+  // Returns a shallow copy so callers can't accidentally mutate stored config.
+  return [...(cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [])];
 }
 
 export function setMappings(cfg, mappings) {

@@ -69,10 +69,18 @@ Each mapping has this shape:
 *Step 1 — walk mappings; verify each candidate before committing.*
 For each mapping in order:
 
-1. Test whether `intent` matches the user's request:
-   - *Plain string* — case-insensitive substring match.
-   - *Regex* (wrapped in `/…/i`) — full regex with flags. Strongly preferred
-     for natural phrasing variations.
+1. Test whether `intent` matches the user's request. The `intent` field
+   arrives as a plain string from config. Determine the match type:
+
+   - *Regex* — if the string starts with `/` and contains a closing `/`
+     (optionally followed by flags like `i`, `g`), it is a regex literal.
+     Parse it: extract the pattern body between the first and last `/`,
+     extract any flags after the last `/`, then match using
+     `new RegExp(body, flags).test(userRequest)`.
+     Example: `"/\\bterraform\\b.*\\breview\\b/i"` → body=`\bterraform\b.*\breview\b`, flags=`i`.
+
+   - *Plain string* — anything else. Match as a case-insensitive substring:
+     `userRequest.toLowerCase().includes(intent.toLowerCase())`.
 2. **If the intent matches**, immediately check whether `skill` appears in
    your `<available_skills>` block before doing anything else:
    - *Skill present* — use this mapping. Note its `model` and `agentId`.
@@ -90,6 +98,9 @@ For each mapping in order:
    - *Skill missing, user-defined mapping* — skip silently, try the next
      mapping.
 3. If no mapping matches (or all matched skills are missing), go to Step 2.
+
+   If `sessions_spawn` rejects `runtime: "subagent"` (pre-2026.5.3 host),
+   retry the spawn without the `runtime` parameter.
 
 *Step 2 — free-form fallback.* Your installed skills' descriptions are
 already in your context. Match the user's request against them and pick
@@ -120,8 +131,10 @@ When a skill is chosen:
      contested judgment calls, or security-sensitive work; `haiku` for
      fast scan/summarize when available.
    - `runtime`: `subagent` *(required; accepted value as of openclaw >=2026.5.3)*
-   - `agentId`: only if the matched mapping specifies one *and* it
-     appears in plugin config `allowedAgentIds`. Otherwise omit (spawns
+   - `agentId`: optional. If the matched mapping specifies a named agent
+     id *and* that id appears in plugin config `allowedAgentIds`, pass it
+     to `sessions_spawn` to target a specific named agent instead of
+     spawning an anonymous isolated subagent. Omit if not specified (spawns
      an isolated native subagent with no conversation history).
    - `context`: `isolated` — the subagent doesn't need your current
      transcript; it'll load the skill itself
@@ -130,7 +143,9 @@ When a skill is chosen:
    - `label`: short descriptor like `pr-review-196` for traceability
    - Always record the `childSessionKey` (the `childSessionKey` field
      in the `sessions_spawn` response object) and the deliverable file
-     path for use in interrupt recovery.
+     path for use in interrupt recovery. Use a stable default path
+     convention: `~/.openclaw/workspace/drafts/<label>-<YYYY-MM-DD>.md`
+     where the date is today's UTC date.
    - *Bias the subagent immediately:* name the target skill explicitly
      in the task (e.g. `Use the \`structured-pr-review\` skill to...`).
      This avoids relying on the subagent to re-derive what you've
@@ -138,7 +153,9 @@ When a skill is chosen:
 
    If `sessions_spawn` itself fails (bad agentId, runtime error), catch
    the error, tell the user, and offer to handle the request inline.
-3. Call `sessions_yield` to wait for the subagent's completion.
+3. Call `sessions_yield` to end this turn. The subagent's result will
+   arrive as the next inbound message — it is push-based, not a return
+   value. Do not poll or expect a synchronous response.
 
 ## Handling the result
 
@@ -196,9 +213,19 @@ inline using the `gateway` tool (`config.patch`). The config key is
 
 - *"show my router mappings"* → read that path and list in a readable table.
 - *"add a mapping for \<request\> to \<skill\>"* → append to the array via
-  `config.patch`, confirm back, remind them a gateway restart applies it.
-- *"remove mapping \<n\>"* → splice the array by index, confirm, remind about
-  restart.
+  `config.patch`. Use this exact patch shape to append without overwriting:
+  ```json
+  {
+    "path": "plugins.entries.skill-router.config.defaultMappings",
+    "op": "append",
+    "value": { "intent": "/regex/i", "skill": "skill-name", "model": "sonnet" }
+  }
+  ```
+  Confirm the change back to the user and remind them a gateway restart
+  applies it.
+- *"remove mapping \<n\>"* → read the current array, splice by index,
+  write the whole array back via `config.patch` with `"op": "set"`.
+  Confirm and remind about restart.
 
 Always show a preview of the change before writing it. Never overwrite the
 entire array when the user intends to add or remove a single entry.

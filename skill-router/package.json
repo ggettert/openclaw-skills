@@ -6,6 +6,10 @@
   "license": "MIT",
   "keywords": ["openclaw", "skills", "router", "dispatch", "delegate", "subagent", "automation"],
   "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./lib/config": "./lib/config.js"
+  },
   "engines": {
     "node": ">=22.0.0"
   },
