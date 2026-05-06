@@ -23,33 +23,50 @@ try {
   }
 }
 
-function readConfig(cfgPath) {
-  return JSON.parse(readFileSync(cfgPath, 'utf8'));
+const VALID_MODELS = ['haiku', 'sonnet', 'opus'];
+
+export function cfgPath(homeDir = homedir()) {
+  return join(homeDir, '.openclaw', 'openclaw.json');
 }
 
-function writeConfig(cfgPath, cfg) {
-  const tmpPath = `${cfgPath}.tmp`;
+export function readConfig(filePath) {
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      throw new Error(`OpenClaw config not found at ${filePath}. Is the gateway running?`);
+    }
+    throw e;
+  }
+}
+
+export function writeConfig(filePath, cfg) {
+  const tmpPath = `${filePath}.tmp`;
   try {
     writeFileSync(tmpPath, JSON.stringify(cfg, null, 2));
-    renameSync(tmpPath, cfgPath);
+    renameSync(tmpPath, filePath);
   } catch (err) {
     try { unlinkSync(tmpPath); } catch { /* best-effort cleanup */ }
     throw err;
   }
 }
 
-function cfgPath() {
-  return join(homedir(), '.openclaw', 'openclaw.json');
+export function getMappings(cfg) {
+  return cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [];
 }
 
-function getMappings(cfg) {
-  return cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [];
+export function setMappings(cfg, mappings) {
+  cfg.plugins ??= {};
+  cfg.plugins.entries ??= {};
+  cfg.plugins.entries['skill-router'] ??= {};
+  cfg.plugins.entries['skill-router'].config ??= {};
+  cfg.plugins.entries['skill-router'].config.defaultMappings = mappings;
 }
 
 export default definePluginEntry({
   id: 'skill-router',
   name: 'Skill Router',
-  description: 'Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.',
+  description: 'Routing infrastructure for your OpenClaw skill ecosystem. Configure intent → skill mappings so your bot automatically dispatches depth-heavy work to the right specialist.',
 
   register(api) {
     api.registerCli(
@@ -93,22 +110,20 @@ export default definePluginEntry({
           .description('Add a new intent → skill mapping')
           .requiredOption('--intent <intent>', 'Phrase or /regex/i to match in user request')
           .requiredOption('--skill <skill>', 'Installed skill name to invoke')
-          .option('--model <model>', 'Model alias: haiku, sonnet, or opus', 'sonnet')
+          .option('--model <model>', `Model alias (${VALID_MODELS.join('|')})`, 'sonnet')
           .option('--agent-id <agentId>', 'Named subagent id (must be in allowedAgentIds)')
           .action((opts) => {
+            if (!VALID_MODELS.includes(opts.model)) {
+              console.error(`Invalid model: "${opts.model}". Must be one of: ${VALID_MODELS.join(', ')}`);
+              process.exit(1);
+            }
             try {
               const path = cfgPath();
               const cfg = readConfig(path);
-              cfg.plugins ??= {};
-              cfg.plugins.entries ??= {};
-              cfg.plugins.entries['skill-router'] ??= {};
-              cfg.plugins.entries['skill-router'].config ??= {};
-              cfg.plugins.entries['skill-router'].config.defaultMappings ??= [];
-
+              const existing = getMappings(cfg);
               const entry = { intent: opts.intent, skill: opts.skill, model: opts.model };
               if (opts.agentId) entry.agentId = opts.agentId;
-
-              cfg.plugins.entries['skill-router'].config.defaultMappings.push(entry);
+              setMappings(cfg, [...existing, entry]);
               writeConfig(path, cfg);
               console.log(`Added: "${opts.intent}" → ${opts.skill} (${opts.model})`);
               console.log('Restart the gateway to apply: openclaw gateway restart');
@@ -134,10 +149,9 @@ export default definePluginEntry({
                 console.error(`No mapping at index ${index}. Run 'router mappings list' to see indexes.`);
                 process.exit(1);
               }
-              // splice mutates the live array inside cfg — writeConfig
-              // then serialises the already-modified object. If getMappings
-              // is ever changed to return a copy this will silently no-op.
-              const [removed] = configuredMappings.splice(index, 1);
+              const updated = [...configuredMappings];
+              const [removed] = updated.splice(index, 1);
+              setMappings(cfg, updated);
               writeConfig(path, cfg);
               console.log(`Removed [${index}]: "${removed.intent}" → ${removed.skill}`);
               console.log('Restart the gateway to apply: openclaw gateway restart');

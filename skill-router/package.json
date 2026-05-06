@@ -6,8 +6,11 @@
   "license": "MIT",
   "keywords": ["openclaw", "skills", "router", "dispatch", "delegate", "subagent", "automation"],
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "peerDependencies": {
-    "openclaw": ">=2026.5.3"
+    "openclaw": ">=2026.5.3 <2027.0.0"
   },
   "openclaw": {
     "plugin": "./openclaw.plugin.json",

@@ -3,9 +3,9 @@ name: delegate-to-specialist
 description: >
   Spawn a focused subagent to handle structured, depth-heavy work that
   maps to one of your installed skills, instead of doing it inline. Use
-  when the user asks for a thorough review, deep research, structured
-  analysis, long-form drafting, or "ask a specialist." Picks the matching
-  installed skill, spawns a subagent that follows it, awaits the result,
+  when the user asks for a thorough review, structured analysis, or
+  long-form deliverable. Picks the matching installed skill, spawns a
+  subagent that follows it, awaits the result,
   and summarizes back. Skip for quick answers, ongoing conversation, or
   work needing mid-stream user confirmation.
 ---
@@ -22,7 +22,9 @@ model strength to task type.
 Delegate when *all* of these are true:
 
 - The work has a structured deliverable (review, report, summary, draft)
-- Doing it inline would consume >10k tokens or take a long uninterrupted turn
+- Doing it inline would take more than one uninterrupted turn, or would
+  produce a long-form document (full review, research report, structured
+  analysis)
 - The user is OK with a "I'll have a specialist handle this and report back" flow
 - One of your installed skills clearly fits the request
 
@@ -54,8 +56,29 @@ Delegate when *all* of these are true:
 
 - If **no skill fits after all fallbacks**, say so and offer to handle it inline.
 
-*Step 1 — check plugin defaults.* If this plugin's config
-(`skill-router`) is set, walk `defaultMappings` in order and pick
+*Step 0 — read your plugin config.* Before checking mappings, fetch the
+current configuration using the `gateway` tool:
+
+```
+action: config.get
+path: plugins.entries.skill-router.config
+```
+
+This gives you `defaultMappings`, `allowedAgentIds`, `defaultModel`, and
+`runTimeoutSeconds`. If the path returns nothing, all configSchema defaults
+apply: 3 seeded mappings, empty allowlist, `sonnet` model, 1800s timeout.
+
+Each mapping has this shape:
+```json
+{
+  "intent": "/regex/i or plain substring",
+  "skill":  "installed-skill-name",
+  "model":  "sonnet",
+  "agentId": "optional-named-agent"
+}
+```
+
+*Step 1 — check plugin defaults.* Walk `defaultMappings` in order and pick
 the first whose `intent` matches the user's request. Two matching forms:
 
 - *Plain string* — case-insensitive substring match against the user's
@@ -105,11 +128,12 @@ When a skill is chosen:
    *"Spinning up a subagent to handle this with the `<skill-name>` skill — back when it's done."*
 2. Call `sessions_spawn` with:
    - `task`: a concise statement that *names the skill explicitly* and
-     gives the subagent everything it needs to act:
+     gives the subagent everything it needs to act. Always include an
+     explicit output file path — this is required for interrupt recovery:
      ```
      Use the `<skill-name>` skill to <do the task>.
      <Relevant context: links, file paths, prior decisions.>
-     <Where to write the deliverable, if applicable.>
+     Write the deliverable to: <explicit file path>
      Report back when done.
      ```
    - `model`: from the matched mapping, else from `defaultModel`
@@ -223,9 +247,9 @@ to apply.
 
 ## Boundaries
 
-- *Don't* delegate work the user told *you* to do. If they say "<your-bot-name>, please
-  review this PR thoroughly," that's directed at you. Either do it inline
-  or ask if they want a subagent to handle it instead.
+- *Don't* delegate work the user told *you* to do. If they address you
+  by name and ask you to do something, that's directed at you. Either do
+  it inline or ask if they want a subagent to handle it instead.
 - *Don't* spawn multiple subagents in parallel for the same request unless
   the user asks for it explicitly. One specialist per delegation.
 - *Don't* forget about running subagents when the user sends an unrelated
