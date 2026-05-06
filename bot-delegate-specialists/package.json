@@ -1,0 +1,23 @@
+{
+  "name": "openclaw-bot-delegate-specialists",
+  "version": "0.1.0",
+  "description": "Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.",
+  "author": "Grace Gettert <gracegettert@gmail.com>",
+  "license": "MIT",
+  "keywords": ["openclaw", "skills", "dispatcher", "delegate", "subagent", "automation"],
+  "type": "module",
+  "peerDependencies": {
+    "openclaw": ">=2026.5.0"
+  },
+  "openclaw": {
+    "plugin": "./openclaw.plugin.json",
+    "extensions": ["./index.js"],
+    "compat": {
+      "pluginApi": ">=2026.5.3",
+      "minGatewayVersion": "2026.5.3"
+    },
+    "build": {
+      "openclawVersion": "2026.5.3"
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "id": "bot-delegate-specialists",
+  "name": "Bot Delegate Specialists",
+  "description": "Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.",
+  "enabledByDefault": true,
+  "activation": {
+    "onStartup": true
+  },
+  "skills": [
+    "./skills"
+  ],
+  "commandAliases": [
+    {
+      "name": "dispatcher",
+      "description": "Manage bot-delegate-specialists dispatcher config"
+    }
+  ],
+  "configSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "defaultMappings": {
+        "type": "array",
+        "description": "Intent → skill mappings the dispatcher consults before falling back to free-form skill matching. First match wins; `intent` is matched against the user request as a case-insensitive substring or regex (when wrapped in /…/).",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intent", "skill"],
+          "properties": {
+            "intent": {
+              "type": "string",
+              "description": "Phrase or /regex/ to match in the user's request."
+            },
+            "skill": {
+              "type": "string",
+              "description": "Installed skill name to invoke in the spawned subagent."
+            },
+            "model": {
+              "type": "string",
+              "description": "Optional model alias (e.g. sonnet, opus, haiku). Defaults to sonnet.",
+              "enum": ["haiku", "sonnet", "opus"]
+            },
+            "agentId": {
+              "type": "string",
+              "description": "Optional named subagent id to spawn instead of an isolated native subagent. Must appear in allowedAgentIds."
+            }
+          }
+        },
+        "default": [
+          { "intent": "/\\b(pr|pull[- ]request|code)\\b.*\\breview\\b|\\breview\\b.*\\b(pr|pull[- ]request|code)\\b/i", "skill": "structured-pr-review", "model": "sonnet" },
+          { "intent": "/\\bsecurity\\b.*\\b(audit|review|check)\\b|\\b(audit|review)\\b.*\\bsecurity\\b/i", "skill": "structured-pr-review", "model": "opus" },
+          { "intent": "/\\bterraform\\b.*\\breview\\b|\\breview\\b.*\\bterraform\\b/i", "skill": "terraform-engineer", "model": "sonnet" }
+        ]
+      },
+      "allowedAgentIds": {
+        "type": "array",
+        "description": "Whitelist of named subagent ids the dispatcher may spawn via sessions_spawn. Empty list (default) means: only spawn isolated native subagents inheriting the current agent.",
+        "items": { "type": "string" },
+        "default": []
+      },
+      "defaultModel": {
+        "type": "string",
+        "description": "Fallback model alias when a mapping does not specify one.",
+        "enum": ["haiku", "sonnet", "opus"],
+        "default": "sonnet"
+      },
+      "runTimeoutSeconds": {
+        "type": "integer",
+        "description": "Per-spawn timeout in seconds.",
+        "minimum": 60,
+        "maximum": 7200,
+        "default": 1800
+      }
+    }
+  }
+}
