@@ -4,9 +4,8 @@ description: >
   Conduct deep research on a topic: search multiple sources, synthesise
   findings with citations, and write a structured report to a file. Use
   when asked for thorough research, a comprehensive overview, or a
-  comparative analysis of a topic. Also invoked indirectly by the
-  dispatcher skills when no canonical research skill
-  is installed. Returns structured markdown with cited sources.
+  comparative analysis of a topic. Returns structured markdown with
+  cited sources.
 ---
 
 # Researcher Specialist

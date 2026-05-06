@@ -116,7 +116,7 @@ When a skill is chosen:
      (typically `sonnet`). Override to `opus` for hard reasoning,
      contested judgment calls, or security-sensitive work; `haiku` for
      fast scan/summarize when available.
-   - `runtime`: `subagent` *(valid `sessions_spawn` parameter)*
+   - `runtime`: `subagent` *(accepted value as of openclaw >=2026.5.3)*
    - `agentId`: only if the matched mapping specifies one *and* it
      appears in plugin config `allowedAgentIds`. Otherwise omit (spawns
      an isolated native subagent inheriting the current agent).
