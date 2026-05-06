@@ -134,6 +134,9 @@ export default definePluginEntry({
                 console.error(`No mapping at index ${index}. Run 'dispatcher mappings list' to see indexes.`);
                 process.exit(1);
               }
+              // splice mutates the live array inside cfg — writeConfig
+              // then serialises the already-modified object. If getMappings
+              // is ever changed to return a copy this will silently no-op.
               const [removed] = configuredMappings.splice(index, 1);
               writeConfig(path, cfg);
               console.log(`Removed [${index}]: "${removed.intent}" → ${removed.skill}`);

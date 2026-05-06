@@ -116,7 +116,7 @@ When a skill is chosen:
      (typically `sonnet`). Override to `opus` for hard reasoning,
      contested judgment calls, or security-sensitive work; `haiku` for
      fast scan/summarize when available.
-   - `runtime`: `subagent` *(accepted value as of openclaw >=2026.5.3)*
+   - `runtime`: `subagent` *(required; accepted value as of openclaw >=2026.5.3)*
    - `agentId`: only if the matched mapping specifies one *and* it
      appears in plugin config `allowedAgentIds`. Otherwise omit (spawns
      an isolated native subagent inheriting the current agent).
@@ -125,8 +125,9 @@ When a skill is chosen:
    - `runTimeoutSeconds`: from plugin config `runTimeoutSeconds`
      (default 1800, 30-min ceiling)
    - `label`: short descriptor like `pr-review-196` for traceability
-   - Always record the `childSessionKey` and the deliverable file path
-     returned by `sessions_spawn` for use in interrupt recovery.
+   - Always record the `childSessionKey` (the `childSessionKey` field
+     in the `sessions_spawn` response object) and the deliverable file
+     path for use in interrupt recovery.
    - *Bias the subagent immediately:* name the target skill explicitly
      in the task (e.g. `Use the \`structured-pr-review\` skill to...`).
      This avoids relying on the subagent to re-derive what you've
@@ -222,7 +223,7 @@ to apply.
 
 ## Boundaries
 
-- *Don't* delegate work the user told *you* to do. If they say "Kit, please
+- *Don't* delegate work the user told *you* to do. If they say "<your-bot-name>, please
   review this PR thoroughly," that's directed at you. Either do it inline
   or ask if they want a subagent to handle it instead.
 - *Don't* spawn multiple subagents in parallel for the same request unless
