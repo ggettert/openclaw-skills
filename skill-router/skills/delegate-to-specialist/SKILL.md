@@ -41,23 +41,8 @@ Delegate when *all* of these are true:
 
 ## How to pick the right skill
 
-*Step 0 — verify the target skill is installed.* Before committing to any mapping match (default or custom), confirm the target skill appears in your `<available_skills>` block.
-
-- If the skill is **missing and the mapping is a plugin default**, tell the user explicitly and provide the install command. Do not spawn. Example:
-  > *"I'd route this to `structured-pr-review` but it's not installed. Run `openclaw skills install clawhub:structured-pr-review` to add it, then try again."*
-
-  Known install commands for default mappings:
-  | Skill | Install command |
-  |---|---|
-  | `structured-pr-review` | `openclaw skills install clawhub:structured-pr-review` |
-  | `terraform-engineer` | `openclaw skills install clawhub:terraform-engineer` |
-
-- If the skill is **missing and the mapping is user-defined**, skip it silently and fall through to free-form matching (step 2). The user configured it — they may have a fallback skill that fits.
-
-- If **no skill fits after all fallbacks**, say so and offer to handle it inline.
-
-*Step 0 — read your plugin config.* Before checking mappings, fetch the
-current configuration using the `gateway` tool:
+*Step 0 — read your plugin config.* Fetch the current configuration
+using the `gateway` tool:
 
 ```
 action: config.get
@@ -65,8 +50,13 @@ path: plugins.entries.skill-router.config
 ```
 
 This gives you `defaultMappings`, `allowedAgentIds`, `defaultModel`, and
-`runTimeoutSeconds`. If the path returns nothing, all configSchema defaults
-apply: 3 seeded mappings, empty allowlist, `sonnet` model, 1800s timeout.
+`runTimeoutSeconds`. If the path returns nothing, these seeded defaults apply:
+
+| Intent | Skill | Model |
+|---|---|---|
+| `/\b(pr\|pull[- ]request\|code)\b.*\breview\b/i` | `structured-pr-review` | sonnet |
+| `/\bsecurity\b.*\b(audit\|review\|check)\b/i` | `structured-pr-review` | opus |
+| `/\bterraform\b.*\breview\b\|\breview\b.*\bterraform\b/i` | `terraform-engineer` | sonnet |
 
 Each mapping has this shape:
 ```json
@@ -78,47 +68,38 @@ Each mapping has this shape:
 }
 ```
 
-*Step 1 — check plugin defaults.* Walk `defaultMappings` in order and pick
-the first whose `intent` matches the user's request. Two matching forms:
+*Step 1 — walk mappings; verify each candidate before committing.*
+For each mapping in order:
 
-- *Plain string* — case-insensitive substring match against the user's
-  request. Use for short, exact triggers (e.g. `"summarize this thread"`).
-- *Regex* — wrap the pattern in `/…/`. Trailing flags after the closing
-  slash are honored (typically `/…/i` for case-insensitive). Use this for
-  natural phrasing variations — *strongly preferred* over substring for
-  most intents, since users won't say *"thorough pr review"* exactly;
-  they'll say *"can you review PR #196?"* or *"do a code review on this
-branch"*.
+1. Test whether `intent` matches the user's request:
+   - *Plain string* — case-insensitive substring match.
+   - *Regex* (wrapped in `/…/i`) — full regex with flags. Strongly preferred
+     for natural phrasing variations.
+2. **If the intent matches**, immediately check whether `skill` appears in
+   your `<available_skills>` block before doing anything else:
+   - *Skill present* — use this mapping. Note its `model` and `agentId`.
+   - *Skill missing, default mapping* — tell the user and provide the install
+     command. Do not spawn.
+     > *"I'd route this to `structured-pr-review` but it's not installed.
+     > Run `openclaw skills install clawhub:structured-pr-review` to add it,
+     > then try again."*
 
-  Examples:
-  - `"/\bterraform\b.*\breview\b|\breview\b.*\bterraform\b/i"` matches
-    *"review the terraform"*, *"thorough terraform review"*, *"please review
-    my terraform module"*.
-  - `"/\b(pr|pull[- ]request|code)\b.*\breview\b/i"` matches *"PR review"*,
-    *"pull request review"*, *"code review on this"*.
+     Known install commands for the seeded defaults:
+     | Skill | Install command |
+     |---|---|
+     | `structured-pr-review` | `openclaw skills install clawhub:structured-pr-review` |
+     | `terraform-engineer` | `openclaw skills install clawhub:terraform-engineer` |
+   - *Skill missing, user-defined mapping* — skip silently, try the next
+     mapping.
+3. If no mapping matches (or all matched skills are missing), go to Step 2.
 
-The matched mapping also tells you the `model` and (optionally) the named
-`agentId` to use.
+*Step 2 — free-form fallback.* Your installed skills' descriptions are
+already in your context. Match the user's request against them and pick
+the most specific fit. `defaultMappings` are *hints*, not gates — if
+free-form match finds a clearly-better skill, prefer it and say so.
 
-*Step 2 — fall back to free-form match.* If no mapping fires, your installed
-skills' descriptions are already in your context. Match the user's request
-against them and pick the most specific fit. `defaultMappings` are *hints*,
-not gates — if free-form match finds a clearly-better skill than what a
-mapping would have picked, prefer the better skill and surface that
-reasoning in your acknowledgment to the user.
-
-Examples:
-
-| User request | Likely skill match |
-|---|---|
-| "thorough code review of PR #196" | `structured-pr-review` or `carpe-pr-review` |
-| "deep research on tennis racquets for arm pain" | (no canonical research skill → use `persona-researcher` if installed, otherwise inline) |
-| "give me a thorough security audit of this Terraform" | `terraform-engineer` (if review-shaped) or domain skill |
-| "summarize this whole 200-message thread" | `persona-summarizer` if installed, otherwise inline |
-| "create a Linear ticket for this" | *Don't delegate* — too small, do inline with `linear` |
-
-If two skills equally fit, ask the user which to use. If no skill clearly
-fits, *don't* delegate — say so and offer to handle it inline.
+If two skills equally fit, ask the user which to use. If no skill fits
+at all, say so and offer to handle it inline.
 
 ## How to spawn
 
@@ -143,7 +124,7 @@ When a skill is chosen:
    - `runtime`: `subagent` *(required; accepted value as of openclaw >=2026.5.3)*
    - `agentId`: only if the matched mapping specifies one *and* it
      appears in plugin config `allowedAgentIds`. Otherwise omit (spawns
-     an isolated native subagent inheriting the current agent).
+     an isolated native subagent with no conversation history).
    - `context`: `isolated` — the subagent doesn't need your current
      transcript; it'll load the skill itself
    - `runTimeoutSeconds`: from plugin config `runTimeoutSeconds`

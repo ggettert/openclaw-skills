@@ -2,9 +2,7 @@
 // await required by the plugin loader). Tries the canonical specifier first so
 // the absolute fallback is only used for local-linked development installs.
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { cfgPath, readConfig, writeConfig, getMappings, setMappings, VALID_MODELS } from './lib/config.js';
 
 const _require = createRequire(import.meta.url);
 
@@ -23,45 +21,7 @@ try {
   }
 }
 
-const VALID_MODELS = ['haiku', 'sonnet', 'opus'];
 
-export function cfgPath(homeDir = homedir()) {
-  return join(homeDir, '.openclaw', 'openclaw.json');
-}
-
-export function readConfig(filePath) {
-  try {
-    return JSON.parse(readFileSync(filePath, 'utf8'));
-  } catch (e) {
-    if (e.code === 'ENOENT') {
-      throw new Error(`OpenClaw config not found at ${filePath}. Is the gateway running?`);
-    }
-    throw e;
-  }
-}
-
-export function writeConfig(filePath, cfg) {
-  const tmpPath = `${filePath}.tmp`;
-  try {
-    writeFileSync(tmpPath, JSON.stringify(cfg, null, 2));
-    renameSync(tmpPath, filePath);
-  } catch (err) {
-    try { unlinkSync(tmpPath); } catch { /* best-effort cleanup */ }
-    throw err;
-  }
-}
-
-export function getMappings(cfg) {
-  return cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [];
-}
-
-export function setMappings(cfg, mappings) {
-  cfg.plugins ??= {};
-  cfg.plugins.entries ??= {};
-  cfg.plugins.entries['skill-router'] ??= {};
-  cfg.plugins.entries['skill-router'].config ??= {};
-  cfg.plugins.entries['skill-router'].config.defaultMappings = mappings;
-}
 
 export default definePluginEntry({
   id: 'skill-router',

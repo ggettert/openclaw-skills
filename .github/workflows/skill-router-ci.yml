@@ -4,9 +4,11 @@ on:
   push:
     paths:
       - 'skill-router/**'
+      - '.github/workflows/skill-router-ci.yml'
   pull_request:
     paths:
       - 'skill-router/**'
+      - '.github/workflows/skill-router-ci.yml'
 
 jobs:
   validate:
@@ -22,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts 2>/dev/null || true
 
       - name: Validate JSON files
         run: |

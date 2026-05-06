@@ -78,7 +78,8 @@ A clear 800-word answer is better than a bloated 3000-word answer.
 ## Where to write the output
 
 If a target file path was specified, it will appear in your task
-description (e.g. `Write the output to <path>`). Write there.
+description (e.g. `Write the deliverable to: <path>`). Write there.
+Create the parent directory first if it doesn't exist (`mkdir -p`).
 Otherwise: `~/.openclaw/workspace/research/<topic-slug>-<YYYY-MM-DD>.md`
 where `<topic-slug>` is a short kebab-case label (e.g. `aws-vpc-pricing`)
 and the date is in UTC (e.g. `2026-05-06`). Confirm the file path was
