@@ -55,7 +55,7 @@ Delegate when *all* of these are true:
 - If **no skill fits after all fallbacks**, say so and offer to handle it inline.
 
 *Step 1 — check plugin defaults.* If this plugin's config
-(`bot-delegate-specialists`) is set, walk `defaultMappings` in order and pick
+(`skill-router`) is set, walk `defaultMappings` in order and pick
 the first whose `intent` matches the user's request. Two matching forms:
 
 - *Plain string* — case-insensitive substring match against the user's
@@ -186,12 +186,12 @@ Users can customise `defaultMappings` without editing JSON directly.
 
 ### Chat-native
 
-When the user asks to add, remove, or list their dispatcher mappings, handle it
+When the user asks to add, remove, or list their router mappings, handle it
 inline using the `gateway` tool (`config.patch`). The config key is
-`plugins.entries.bot-delegate-specialists.config.defaultMappings` (plugin id
-`bot-delegate-specialists`, not the skill name):
+`plugins.entries.skill-router.config.defaultMappings` (plugin id
+`skill-router`, not the skill name):
 
-- *"show my dispatcher mappings"* → read that path and list in a readable table.
+- *"show my router mappings"* → read that path and list in a readable table.
 - *"add a mapping for \<request\> to \<skill\>"* → append to the array via
   `config.patch`, confirm back, remind them a gateway restart applies it.
 - *"remove mapping \<n\>"* → splice the array by index, confirm, remind about
@@ -202,20 +202,20 @@ entire array when the user intends to add or remove a single entry.
 
 ### CLI
 
-This plugin also ships a `dispatcher` CLI command:
+This plugin also ships a `router` CLI command:
 
 ```bash
 # List current mappings (with indexes)
-openclaw dispatcher mappings list
+openclaw router mappings list
 
 # Add a new mapping
-openclaw dispatcher mappings add \
+openclaw router mappings add \
   --intent "/\\bmy request\\b/i" \
   --skill my-skill \
   --model sonnet
 
 # Remove mapping by index
-openclaw dispatcher mappings remove 2
+openclaw router mappings remove 2
 ```
 
 After any CLI change: `openclaw gateway restart` (or your platform equivalent)

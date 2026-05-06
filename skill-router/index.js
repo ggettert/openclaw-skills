@@ -16,7 +16,7 @@ try {
     ({ definePluginEntry } = _require('/usr/lib/node_modules/openclaw/dist/plugin-sdk/plugin-entry.js'));
   } catch (fallbackErr) {
     throw new Error(
-      `bot-delegate-specialists: failed to load plugin SDK.\n` +
+      `skill-router: failed to load plugin SDK.\n` +
       `  Primary: ${primaryErr.message}\n` +
       `  Fallback: ${fallbackErr.message}`
     );
@@ -43,22 +43,22 @@ function cfgPath() {
 }
 
 function getMappings(cfg) {
-  return cfg?.plugins?.entries?.['bot-delegate-specialists']?.config?.defaultMappings ?? [];
+  return cfg?.plugins?.entries?.['skill-router']?.config?.defaultMappings ?? [];
 }
 
 export default definePluginEntry({
-  id: 'bot-delegate-specialists',
-  name: 'Bot Delegate Specialists',
+  id: 'skill-router',
+  name: 'Skill Router',
   description: 'Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.',
 
   register(api) {
     api.registerCli(
       ({ program }) => {
-        const dispatcher = program
-          .command('dispatcher')
-          .description('Manage bot-delegate-specialists dispatcher config');
+        const router = program
+          .command('router')
+          .description('Manage skill-router mappings config');
 
-        const mappings = dispatcher
+        const mappings = router
           .command('mappings')
           .description('Manage intent → skill mappings');
 
@@ -101,14 +101,14 @@ export default definePluginEntry({
               const cfg = readConfig(path);
               cfg.plugins ??= {};
               cfg.plugins.entries ??= {};
-              cfg.plugins.entries['bot-delegate-specialists'] ??= {};
-              cfg.plugins.entries['bot-delegate-specialists'].config ??= {};
-              cfg.plugins.entries['bot-delegate-specialists'].config.defaultMappings ??= [];
+              cfg.plugins.entries['skill-router'] ??= {};
+              cfg.plugins.entries['skill-router'].config ??= {};
+              cfg.plugins.entries['skill-router'].config.defaultMappings ??= [];
 
               const entry = { intent: opts.intent, skill: opts.skill, model: opts.model };
               if (opts.agentId) entry.agentId = opts.agentId;
 
-              cfg.plugins.entries['bot-delegate-specialists'].config.defaultMappings.push(entry);
+              cfg.plugins.entries['skill-router'].config.defaultMappings.push(entry);
               writeConfig(path, cfg);
               console.log(`Added: "${opts.intent}" → ${opts.skill} (${opts.model})`);
               console.log('Restart the gateway to apply: openclaw gateway restart');
@@ -121,7 +121,7 @@ export default definePluginEntry({
         // Remove
         mappings
           .command('remove')
-          .description('Remove a mapping by index (see: dispatcher mappings list)')
+          .description('Remove a mapping by index (see: router mappings list)')
           .argument('<index>', 'Index of mapping to remove')
           .action((indexStr) => {
             try {
@@ -131,7 +131,7 @@ export default definePluginEntry({
               const cfg = readConfig(path);
               const configuredMappings = getMappings(cfg);
               if (index < 0 || index >= configuredMappings.length) {
-                console.error(`No mapping at index ${index}. Run 'dispatcher mappings list' to see indexes.`);
+                console.error(`No mapping at index ${index}. Run 'router mappings list' to see indexes.`);
                 process.exit(1);
               }
               // splice mutates the live array inside cfg — writeConfig
@@ -150,8 +150,8 @@ export default definePluginEntry({
       {
         descriptors: [
           {
-            name: 'dispatcher',
-            description: 'Manage bot-delegate-specialists dispatcher config',
+            name: 'router',
+            description: 'Manage skill-router mappings config',
             hasSubcommands: true,
           },
         ],

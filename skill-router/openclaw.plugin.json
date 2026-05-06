@@ -1,7 +1,7 @@
 {
-  "id": "bot-delegate-specialists",
-  "name": "Bot Delegate Specialists",
-  "description": "Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.",
+  "id": "skill-router",
+  "name": "Skill Router",
+  "description": "Routing infrastructure for your OpenClaw skill ecosystem. Configure intent → skill mappings so your bot automatically dispatches depth-heavy work to the right specialist.",
   "enabledByDefault": true,
   "activation": {
     "onStartup": true
@@ -11,8 +11,8 @@
   ],
   "commandAliases": [
     {
-      "name": "dispatcher",
-      "description": "Manage bot-delegate-specialists dispatcher config"
+      "name": "router",
+      "description": "Manage skill-router mappings config"
     }
   ],
   "configSchema": {
@@ -22,7 +22,7 @@
     "properties": {
       "defaultMappings": {
         "type": "array",
-        "description": "Intent → skill mappings the dispatcher consults before falling back to free-form skill matching. First match wins; `intent` is matched against the user request as a case-insensitive substring or regex (when wrapped in /…/).",
+        "description": "Intent → skill mappings the router consults before falling back to free-form skill matching. First match wins; `intent` is matched against the user request as a case-insensitive substring or regex (when wrapped in /…/).",
         "items": {
           "type": "object",
           "additionalProperties": false,
@@ -55,7 +55,7 @@
       },
       "allowedAgentIds": {
         "type": "array",
-        "description": "Allowlist of named subagent ids the dispatcher may spawn via sessions_spawn. Empty list (default) means: only spawn isolated native subagents inheriting the current agent.",
+        "description": "Allowlist of named subagent ids the router may spawn via sessions_spawn. Empty list (default) means: only spawn isolated native subagents inheriting the current agent.",
         "items": { "type": "string" },
         "default": []
       },

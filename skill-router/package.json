@@ -1,10 +1,10 @@
 {
-  "name": "openclaw-bot-delegate-specialists",
+  "name": "openclaw-skill-router",
   "version": "0.1.0",
-  "description": "Dispatcher skill that spawns focused subagents to run installed specialty skills instead of doing the work inline.",
+  "description": "Routing infrastructure for your OpenClaw skill ecosystem. Configure intent → skill mappings and let your bot dispatch depth-heavy work to the right specialist automatically.",
   "author": "Grace Gettert <gracegettert@gmail.com>",
   "license": "MIT",
-  "keywords": ["openclaw", "skills", "dispatcher", "delegate", "subagent", "automation"],
+  "keywords": ["openclaw", "skills", "router", "dispatch", "delegate", "subagent", "automation"],
   "type": "module",
   "peerDependencies": {
     "openclaw": ">=2026.5.3"
