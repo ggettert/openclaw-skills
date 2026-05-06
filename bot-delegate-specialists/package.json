@@ -7,7 +7,7 @@
   "keywords": ["openclaw", "skills", "dispatcher", "delegate", "subagent", "automation"],
   "type": "module",
   "peerDependencies": {
-    "openclaw": ">=2026.5.0"
+    "openclaw": ">=2026.5.3"
   },
   "openclaw": {
     "plugin": "./openclaw.plugin.json",

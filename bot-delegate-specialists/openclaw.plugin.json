@@ -55,7 +55,7 @@
       },
       "allowedAgentIds": {
         "type": "array",
-        "description": "Whitelist of named subagent ids the dispatcher may spawn via sessions_spawn. Empty list (default) means: only spawn isolated native subagents inheriting the current agent.",
+        "description": "Allowlist of named subagent ids the dispatcher may spawn via sessions_spawn. Empty list (default) means: only spawn isolated native subagents inheriting the current agent.",
         "items": { "type": "string" },
         "default": []
       },

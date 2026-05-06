@@ -125,6 +125,11 @@ When a skill is chosen:
    - `runTimeoutSeconds`: from plugin config `runTimeoutSeconds`
      (default 1800, 30-min ceiling)
    - `label`: short descriptor like `pr-review-196` for traceability
+   - Always record the `childSessionKey` and the deliverable file path
+     returned by `sessions_spawn` for use in interrupt recovery.
+
+   If `sessions_spawn` itself fails (bad agentId, runtime error), catch
+   the error, tell the user, and offer to handle the request inline.
 3. Call `sessions_yield` to wait for the subagent's completion.
 
 ## Handling the result
@@ -158,23 +163,22 @@ already handling an unrelated turn.
 
 **At the start of any turn where a completion announce was expected but
 never arrived:**
-1. Call `subagents(action=list)` to check whether the session is still
-   active, done, or failed.
-2. If done — retrieve the result by reading the deliverable file the
-   subagent was instructed to write, then surface it to the user:
+1. Check the deliverable file the subagent was instructed to write. If it
+   exists and was modified recently, the subagent completed successfully —
+   read it and surface the result to the user:
    *"The `<label>` specialist finished — here's what it found..."*
-3. If still active — let the user know and continue waiting.
-4. If failed — report the failure and offer to retry or handle inline.
+2. If the file doesn't exist, the subagent may still be running or may have
+   failed. Let the user know and offer to retry or handle inline.
+3. Always record the deliverable file path when spawning so you can check
+   it on recovery.
 
 Do *not* silently drop a pending subagent because the user asked something
 else. Always close the loop.
 
-## Why "name the skill explicitly" in the task
-
-Subagents inherit your installed skill set. By naming the target skill in
-the task description, you bias the subagent's skill selection toward the
-right one immediately, rather than relying on its own matching logic to
-re-derive what you've already decided.
+When writing the spawn task, name the skill explicitly (e.g. `Use the
+\`structured-pr-review\` skill to...`). This biases the subagent's skill
+selection immediately rather than relying on it to re-derive what you've
+already decided.
 
 ## Managing your mappings
 
@@ -183,11 +187,11 @@ Users can customise `defaultMappings` without editing JSON directly.
 ### Chat-native
 
 When the user asks to add, remove, or list their dispatcher mappings, handle it
-inline using the `gateway` tool (`config.patch`):
+inline using the `gateway` tool (`config.patch`). The config key is
+`plugins.entries.bot-delegate-specialists.config.defaultMappings` (plugin id
+`bot-delegate-specialists`, not the skill name):
 
-- *"show my dispatcher mappings"* → read
-  `plugins.entries.bot-delegate-specialists.config.defaultMappings` and list
-  them in a readable table.
+- *"show my dispatcher mappings"* → read that path and list in a readable table.
 - *"add a mapping for \<request\> to \<skill\>"* → append to the array via
   `config.patch`, confirm back, remind them a gateway restart applies it.
 - *"remove mapping \<n\>"* → splice the array by index, confirm, remind about
