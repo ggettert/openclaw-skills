@@ -103,14 +103,32 @@ if [[ -n "$_LOBSTER_BIN" ]]; then
 fi
 
 if [[ -n "$_LOBSTER_BIN" ]]; then
-  ARGS_JSON=$(printf '{"cluster":"%s","region":"%s","endpoint":"%s","ssl_host":"%s","minutes":%d}' \
-    "$CLUSTER" "$REGION" "$ENDPOINT" "$SSL_HOST" "$MINUTES")
+  # Build JSON safely via Python heredoc — shell values passed through env,
+  # never interpolated into Python source code.
+  ARGS_JSON=$(CLUSTER="$CLUSTER" REGION="$REGION" ENDPOINT="$ENDPOINT" SSL_HOST="$SSL_HOST" MINUTES="$MINUTES" \
+    python3 - <<'PY'
+import json, os
+print(json.dumps({
+    "cluster":  os.environ["CLUSTER"],
+    "region":   os.environ["REGION"],
+    "endpoint": os.environ["ENDPOINT"],
+    "ssl_host": os.environ["SSL_HOST"],
+    "minutes":  int(os.environ["MINUTES"]),
+}))
+PY
+)
+
+  # The workflow uses relative paths (scripts/...) so Lobster must run from
+  # the skill root.  We cd there before exec; the direct fallback below still
+  # uses the absolute SCRIPT_DIR paths and is unaffected.
+  SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
   LOBSTER_CMD=($_LOBSTER_BIN run)
   $TOOL_MODE && LOBSTER_CMD+=(--mode tool)
   $DRY_RUN   && LOBSTER_CMD+=(--dry-run)
   LOBSTER_CMD+=(--file "$WORKFLOW" --args-json "$ARGS_JSON")
 
+  cd "$SKILL_DIR"
   exec "${LOBSTER_CMD[@]}"
   # exec replaces this process; lines below are reached only if exec fails
   echo "run-health-check.sh: Lobster exec failed unexpectedly" >&2

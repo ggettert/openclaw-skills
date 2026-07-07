@@ -27,9 +27,19 @@ scripts/run-health-check.sh my-cluster --region us-west-2
 
 Lobster is used when `lobster` is on `PATH` or `npx @clawdbot/lobster` succeeds.
 
+`run-health-check.sh` can be invoked from **any working directory** — it
+detects the skill root and `cd`s there before handing off to Lobster so the
+workflow's relative `scripts/...` paths resolve correctly.  The direct fallback
+path (no Lobster) uses absolute paths throughout and is also cwd-independent.
+
 ### Direct Lobster invocation
 
+> **Note:** The workflow uses relative `scripts/...` paths, so direct `lobster run`
+> calls must be run from the **skill root directory** (`aws-ecs-monitor/`).  Use
+> `run-health-check.sh` when you need cwd independence.
+
 ```bash
+cd aws-ecs-monitor/   # must be at skill root
 lobster run --file scripts/ecs-health-workflow.lobster \
   --args-json '{"cluster":"my-cluster","region":"us-west-2"}'
 ```
