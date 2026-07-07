@@ -9,17 +9,19 @@
 #   0  — certificate valid and not expiring soon (>30 days)
 #   1  — certificate expiring within 30 days, expired, or unreachable
 #   2  — script error (missing host argument)
-#   3  — missing required dependency (openssl)
+#   3  — missing required dependency (openssl, python3)
 
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
 # Dependency check
 # ---------------------------------------------------------------------------
-if ! command -v openssl >/dev/null 2>&1; then
-  echo "ssl-check.sh: missing required tool: openssl" >&2
-  exit 3
-fi
+for _cmd in openssl python3; do
+  if ! command -v "$_cmd" >/dev/null 2>&1; then
+    echo "ssl-check.sh: missing required tool: $_cmd" >&2
+    exit 3
+  fi
+done
 
 # ---------------------------------------------------------------------------
 # Argument parsing
@@ -58,17 +60,19 @@ _cert_info=$(echo "" | openssl s_client -connect "${HOST}:${PORT}" -servername "
 
 if [[ -z "$_cert_info" ]]; then
   if $JSON_MODE; then
-    python3 -c "
-import json
+    python3 - "$HOST" "$PORT" "$NOW_ISO" <<'PY'
+import json, sys
+host, port, checked_at = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 print(json.dumps({
-    'host':          '$HOST',
-    'port':          $PORT,
-    'ok':            False,
-    'days_to_expiry': None,
-    'expiry_date':   None,
-    'checked_at':    '$NOW_ISO',
-    'error':         'Could not retrieve certificate',
-}))"
+    "host":           host,
+    "port":           port,
+    "ok":             False,
+    "days_to_expiry": None,
+    "expiry_date":    None,
+    "checked_at":     checked_at,
+    "error":          "Could not retrieve certificate",
+}))
+PY
   else
     echo "🔴 $HOST:$PORT — could not retrieve certificate"
   fi
@@ -78,9 +82,19 @@ fi
 _not_after=$(echo "$_cert_info" | grep "^notAfter=" | sed 's/notAfter=//')
 if [[ -z "$_not_after" ]]; then
   if $JSON_MODE; then
-    python3 -c "
-import json
-print(json.dumps({'host':'$HOST','port':$PORT,'ok':False,'days_to_expiry':None,'expiry_date':None,'checked_at':'$NOW_ISO','error':'Could not parse notAfter from cert'}))"
+    python3 - "$HOST" "$PORT" "$NOW_ISO" <<'PY'
+import json, sys
+host, port, checked_at = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+print(json.dumps({
+    "host":           host,
+    "port":           port,
+    "ok":             False,
+    "days_to_expiry": None,
+    "expiry_date":    None,
+    "checked_at":     checked_at,
+    "error":          "Could not parse notAfter from cert",
+}))
+PY
   else
     echo "🔴 $HOST:$PORT — could not parse certificate expiry"
   fi
@@ -89,23 +103,24 @@ fi
 
 # ---------------------------------------------------------------------------
 # Compute days to expiry (portable: no GNU date required)
+# Pass the raw notAfter string via stdin — no shell interpolation into Python.
 # ---------------------------------------------------------------------------
-_days=$(python3 -c "
+_days=$(echo "$_not_after" | python3 -c '
 from datetime import datetime, timezone
-import sys, subprocess, re
+import sys
 
-not_after_raw = '''$_not_after'''
+not_after_raw = sys.stdin.read()
 
-# openssl date format: 'Apr  8 12:34:56 2026 GMT'
+# openssl date format: "Apr  8 12:34:56 2026 GMT"
 try:
-    expiry = datetime.strptime(not_after_raw.strip(), '%b %d %H:%M:%S %Y %Z')
+    expiry = datetime.strptime(not_after_raw.strip(), "%b %d %H:%M:%S %Y %Z")
     expiry = expiry.replace(tzinfo=timezone.utc)
     now    = datetime.now(timezone.utc)
     delta  = (expiry - now).days
     print(delta)
-except Exception as e:
+except Exception:
     print(-1)
-" 2>/dev/null)
+' 2>/dev/null)
 
 DAYS_TO_EXPIRY="${_days:-0}"
 
@@ -118,17 +133,20 @@ else
 fi
 
 if $JSON_MODE; then
-  python3 -c "
-import json
+  _cert_ok_str=$($CERT_OK && echo "true" || echo "false")
+  python3 - "$HOST" "$PORT" "$_cert_ok_str" "$DAYS_TO_EXPIRY" "$_not_after" "$STATUS_TEXT" "$NOW_ISO" <<'PY'
+import json, sys
+host, port_str, ok_str, days_str, expiry_date, status, checked_at = sys.argv[1:8]
 print(json.dumps({
-    'host':           '$HOST',
-    'port':           $PORT,
-    'ok':             $( $CERT_OK && echo 'True' || echo 'False' ),
-    'days_to_expiry': $DAYS_TO_EXPIRY,
-    'expiry_date':    '$_not_after',
-    'status':         '$STATUS_TEXT',
-    'checked_at':     '$NOW_ISO',
-}, indent=2))"
+    "host":           host,
+    "port":           int(port_str),
+    "ok":             ok_str == "true",
+    "days_to_expiry": int(days_str),
+    "expiry_date":    expiry_date,
+    "status":         status,
+    "checked_at":     checked_at,
+}, indent=2))
+PY
 else
   _icon="✅"
   $CERT_OK || _icon="🔴"
