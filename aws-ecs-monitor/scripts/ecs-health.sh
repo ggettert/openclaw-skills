@@ -84,19 +84,24 @@ else
 fi
 
 if [[ ${#_SERVICES[@]} -eq 0 ]]; then
-  python3 -c "
-import json
+  # No services: emit schema-conformant JSON (no extra "error" field), exit 1 (critical health)
+  python3 - "$CLUSTER" "$REGION" "$NOW_ISO" <<'PY'
+import json, sys
+cluster, region, generated_at = sys.argv[1], sys.argv[2], sys.argv[3]
 print(json.dumps({
-  'cluster': '$CLUSTER',
-  'region': '$REGION',
-  'generated_at': '$NOW_ISO',
-  'overall_status': 'critical',
-  'error': 'No services found in cluster',
-  'services': [], 'targets': [], 'endpoints': [], 'certs': [],
-  'logs': {'errors_categorized': {}, 'restart_events': [], 'alb_noise_filtered_count': 0},
-  'raw': {}
-}, indent=2))"
-  exit 2
+  "cluster":        cluster,
+  "region":         region,
+  "generated_at":   generated_at,
+  "overall_status": "critical",
+  "services":       [],
+  "targets":        [],
+  "endpoints":      [],
+  "certs":          [],
+  "logs":           {"errors_categorized": {}, "restart_events": [], "alb_noise_filtered_count": 0},
+  "raw":            {},
+}, indent=2))
+PY
+  exit 1
 fi
 
 _ecs_raw=$(aws ecs describe-services \
@@ -105,58 +110,59 @@ _ecs_raw=$(aws ecs describe-services \
   --region "$REGION" \
   --output json 2>/dev/null) || _ecs_raw='{"services":[],"failures":[]}'
 
-_ecs_parsed=$(python3 -c "
+# Pass raw JSON via stdin — no shell interpolation of AWS output into Python source.
+_ecs_parsed=$(echo "$_ecs_raw" | python3 -c '
 import json, sys
 
-raw = json.loads('''${_ecs_raw//\'/\'\\\'\'}''')
+raw = json.load(sys.stdin)
 services_out = []
 issues = []
 
-for svc in raw.get('services', []):
-    name    = svc.get('serviceName', '?')
-    desired = svc.get('desiredCount', 0)
-    running = svc.get('runningCount', 0)
-    status  = svc.get('status', 'UNKNOWN')
+for svc in raw.get("services", []):
+    name    = svc.get("serviceName", "?")
+    desired = svc.get("desiredCount", 0)
+    running = svc.get("runningCount", 0)
+    status  = svc.get("status", "UNKNOWN")
 
-    if desired == 0 and status == 'ACTIVE':
-        svc_status = 'scaled_down'
+    if desired == 0 and status == "ACTIVE":
+        svc_status = "scaled_down"
     elif desired == 0:
-        svc_status = 'unhealthy'
-        issues.append(f'{name}: status={status}')
+        svc_status = "unhealthy"
+        issues.append(f"{name}: status={status}")
     elif running < desired:
-        svc_status = 'degraded'
-        issues.append(f'{name}: {running}/{desired} tasks running')
-    elif status != 'ACTIVE':
-        svc_status = 'unhealthy'
-        issues.append(f'{name}: status={status}')
+        svc_status = "degraded"
+        issues.append(f"{name}: {running}/{desired} tasks running")
+    elif status != "ACTIVE":
+        svc_status = "unhealthy"
+        issues.append(f"{name}: status={status}")
     else:
-        svc_status = 'healthy'
+        svc_status = "healthy"
 
     services_out.append({
-        'name': name,
-        'desired': desired,
-        'running': running,
-        'status': status,
-        'health': svc_status,
+        "name": name,
+        "desired": desired,
+        "running": running,
+        "status": status,
+        "health": svc_status,
     })
 
-for f in raw.get('failures', []):
-    arn    = f.get('arn', 'unknown')
-    reason = f.get('reason', 'unknown')
-    name   = arn.split('/')[-1] if '/' in arn else arn
-    issues.append(f'{name}: FAILURE - {reason}')
-    services_out.append({'name': name, 'desired': 0, 'running': 0, 'status': 'FAILED', 'health': 'critical'})
+for f in raw.get("failures", []):
+    arn    = f.get("arn", "unknown")
+    reason = f.get("reason", "unknown")
+    name   = arn.split("/")[-1] if "/" in arn else arn
+    issues.append(f"{name}: FAILURE - {reason}")
+    services_out.append({"name": name, "desired": 0, "running": 0, "status": "FAILED", "health": "critical"})
 
-overall = 'healthy'
-if any(s['health'] in ('critical', 'unhealthy') for s in services_out):
-    overall = 'critical'
-elif any(s['health'] == 'degraded' for s in services_out):
-    overall = 'degraded'
+overall = "healthy"
+if any(s["health"] in ("critical", "unhealthy") for s in services_out):
+    overall = "critical"
+elif any(s["health"] == "degraded" for s in services_out):
+    overall = "degraded"
 
-print(json.dumps({'overall': overall, 'services': services_out, 'issues': issues}))
-" 2>/dev/null) || _ecs_parsed='{"overall":"critical","services":[],"issues":["Failed to parse ECS response"]}'
+print(json.dumps({"overall": overall, "services": services_out, "issues": issues}))
+' 2>/dev/null) || _ecs_parsed='{"overall":"critical","services":[],"issues":["Failed to parse ECS response"]}'
 
-_ecs_overall=$(python3 -c "import json,sys; print(json.loads('${_ecs_parsed//\'/\'\\\'\'}').get('overall','critical'))" 2>/dev/null || echo "critical")
+_ecs_overall=$(echo "$_ecs_parsed" | python3 -c "import json,sys; print(json.load(sys.stdin).get('overall','critical'))" 2>/dev/null || echo "critical")
 [[ "$_ecs_overall" == "critical" ]] && OVERALL="critical"
 [[ "$_ecs_overall" == "degraded" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"
 
@@ -168,98 +174,104 @@ echo "$_ecs_parsed" > "$TMPDIR_LOCAL/ecs.json"
 _alb_raw=$(aws elbv2 describe-target-groups --region "$REGION" --output json 2>/dev/null) \
   || _alb_raw='{"TargetGroups":[]}'
 
-_alb_parsed=$(python3 -c "
+# Pass ALB raw JSON via stdin; REGION via argv — no shell interpolation into Python.
+# Fix: health=="error" (AWS API failure) rolls up to "degraded", never "healthy".
+_alb_parsed=$(echo "$_alb_raw" | python3 -c '
 import json, subprocess, sys
 
+region = sys.argv[1]
+
 try:
-    tgs = json.loads('''${_alb_raw//\'/\'\\\'\'}''').get('TargetGroups', [])
+    tgs = json.load(sys.stdin).get("TargetGroups", [])
 except Exception as e:
-    print(json.dumps({'overall': 'error', 'targets': [], 'error': str(e)}))
+    print(json.dumps({"overall": "error", "targets": [], "error": str(e)}))
     sys.exit(0)
 
 targets_out = []
 issues = []
 
 for tg in tgs:
-    name   = tg.get('TargetGroupName', '?')
-    arn    = tg.get('TargetGroupArn', '')
+    name   = tg.get("TargetGroupName", "?")
+    arn    = tg.get("TargetGroupArn", "")
     result = subprocess.run(
-        ['aws', 'elbv2', 'describe-target-health',
-         '--target-group-arn', arn,
-         '--region', '$REGION',
-         '--output', 'json'],
+        ["aws", "elbv2", "describe-target-health",
+         "--target-group-arn", arn,
+         "--region", region,
+         "--output", "json"],
         capture_output=True, text=True
     )
     if result.returncode != 0:
-        targets_out.append({'target_group': name, 'healthy_count': 0, 'unhealthy_count': 0, 'health': 'error'})
+        targets_out.append({"target_group": name, "healthy_count": 0, "unhealthy_count": 0, "health": "error"})
         continue
 
-    healths = json.loads(result.stdout).get('TargetHealthDescriptions', [])
-    healthy   = sum(1 for h in healths if h.get('TargetHealth', {}).get('State') == 'healthy')
-    unhealthy = sum(1 for h in healths if h.get('TargetHealth', {}).get('State') != 'healthy')
+    healths = json.loads(result.stdout).get("TargetHealthDescriptions", [])
+    healthy   = sum(1 for h in healths if h.get("TargetHealth", {}).get("State") == "healthy")
+    unhealthy = sum(1 for h in healths if h.get("TargetHealth", {}).get("State") != "healthy")
     total     = len(healths)
 
     if total == 0:
-        tg_health = 'empty'
+        tg_health = "empty"
     elif unhealthy > 0:
-        tg_health = 'degraded'
-        issues.append(f'{name}: {unhealthy}/{total} targets unhealthy')
+        tg_health = "degraded"
+        issues.append(f"{name}: {unhealthy}/{total} targets unhealthy")
     else:
-        tg_health = 'healthy'
+        tg_health = "healthy"
 
     targets_out.append({
-        'target_group': name,
-        'healthy_count': healthy,
-        'unhealthy_count': unhealthy,
-        'health': tg_health,
+        "target_group": name,
+        "healthy_count": healthy,
+        "unhealthy_count": unhealthy,
+        "health": tg_health,
     })
 
-overall = 'healthy'
-if any(t['health'] == 'degraded' for t in targets_out):
-    overall = 'degraded'
-print(json.dumps({'overall': overall, 'targets': targets_out, 'issues': issues}))
-" 2>/dev/null) || _alb_parsed='{"overall":"error","targets":[],"issues":["ALB query failed"]}'
+# "error" (AWS API failure) must roll up to at least "degraded" — never "healthy"
+overall = "healthy"
+if any(t["health"] in ("error", "degraded") for t in targets_out):
+    overall = "degraded"
+print(json.dumps({"overall": overall, "targets": targets_out, "issues": issues}))
+' "$REGION" 2>/dev/null) || _alb_parsed='{"overall":"error","targets":[],"issues":["ALB query failed"]}'
 
-_alb_overall=$(python3 -c "import json; print(json.loads('${_alb_parsed//\'/\'\\\'\'}').get('overall','error'))" 2>/dev/null || echo "error")
+_alb_overall=$(echo "$_alb_parsed" | python3 -c "import json,sys; print(json.load(sys.stdin).get('overall','error'))" 2>/dev/null || echo "error")
 [[ "$_alb_overall" == "degraded" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"
+# "error" from ALB query failure also rolls up to at least degraded at cluster level
+[[ "$_alb_overall" == "error" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"
 
 echo "$_alb_parsed" > "$TMPDIR_LOCAL/alb.json"
 
 # ---------------------------------------------------------------------------
 # Merge and emit final JSON
 # ---------------------------------------------------------------------------
-_services_json=$(python3 -c "import json; print(json.dumps(json.loads(open('$TMPDIR_LOCAL/ecs.json').read()).get('services',[])))" 2>/dev/null || echo "[]")
-_targets_json=$(python3 -c "import json; print(json.dumps(json.loads(open('$TMPDIR_LOCAL/alb.json').read()).get('targets',[])))" 2>/dev/null || echo "[]")
+# Pass cluster/region/timestamps via argv; read component JSONs from temp files.
+FINAL_JSON=$(python3 - "$CLUSTER" "$REGION" "$NOW_ISO" "$OVERALL" "$TMPDIR_LOCAL" <<'PY'
+import json, sys
 
-FINAL_JSON=$(python3 -c "
-import json
+cluster, region, generated_at, overall, tmpdir = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 
-ecs = json.loads(open('$TMPDIR_LOCAL/ecs.json').read())
-alb = json.loads(open('$TMPDIR_LOCAL/alb.json').read())
-
-overall = '$OVERALL'
+ecs = json.loads(open(f"{tmpdir}/ecs.json").read())
+alb = json.loads(open(f"{tmpdir}/alb.json").read())
 
 out = {
-    'cluster':        '$CLUSTER',
-    'region':         '$REGION',
-    'generated_at':   '$NOW_ISO',
-    'overall_status': overall,
-    'services':       ecs.get('services', []),
-    'targets':        alb.get('targets', []),
-    'endpoints':      [],
-    'certs':          [],
-    'logs': {
-        'errors_categorized':    {},
-        'restart_events':        [],
-        'alb_noise_filtered_count': 0,
+    "cluster":        cluster,
+    "region":         region,
+    "generated_at":   generated_at,
+    "overall_status": overall,
+    "services":       ecs.get("services", []),
+    "targets":        alb.get("targets", []),
+    "endpoints":      [],
+    "certs":          [],
+    "logs": {
+        "errors_categorized":    {},
+        "restart_events":        [],
+        "alb_noise_filtered_count": 0,
     },
-    'raw': {
-        'ecs': ecs,
-        'alb': alb,
+    "raw": {
+        "ecs": ecs,
+        "alb": alb,
     },
 }
 print(json.dumps(out, indent=2))
-" 2>/dev/null)
+PY
+) 2>/dev/null
 
 if [[ -z "$FINAL_JSON" ]]; then
   echo "ecs-health.sh: failed to build final JSON" >&2
