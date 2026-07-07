@@ -119,8 +119,8 @@ PY
 )
 
   # The workflow uses relative paths (scripts/...) so Lobster must run from
-  # the skill root.  We cd there before exec; the direct fallback below still
-  # uses the absolute SCRIPT_DIR paths and is unaffected.
+  # the skill root.  We cd there before exec/capture; the direct fallback
+  # below still uses absolute SCRIPT_DIR paths and is unaffected.
   SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
   LOBSTER_CMD=($_LOBSTER_BIN run)
@@ -128,11 +128,57 @@ PY
   $DRY_RUN   && LOBSTER_CMD+=(--dry-run)
   LOBSTER_CMD+=(--file "$WORKFLOW" --args-json "$ARGS_JSON")
 
+  # Dry-run: just print the plan and pass through Lobster's exit code.
+  # No JSON to parse; exec replaces this process entirely.
+  if $DRY_RUN; then
+    cd "$SKILL_DIR"
+    exec "${LOBSTER_CMD[@]}"
+    echo "run-health-check.sh: Lobster exec failed unexpectedly" >&2
+    exit 2
+  fi
+
   cd "$SKILL_DIR"
-  exec "${LOBSTER_CMD[@]}"
-  # exec replaces this process; lines below are reached only if exec fails
-  echo "run-health-check.sh: Lobster exec failed unexpectedly" >&2
-  exit 2
+
+  # Normal / tool-mode: capture Lobster stdout so we can translate the final
+  # merge exit code into a health-style code.  The merge step is wrapped with
+  # lobster-safe-run.sh so Lobster exits 0 for both healthy and degraded
+  # results; this script owns the health exit-code translation.
+  LOBSTER_OUT=$( "${LOBSTER_CMD[@]}" )
+  LOBSTER_RC=$?
+
+  if [[ $LOBSTER_RC -ne 0 ]]; then
+    # Unexpected Lobster workflow failure (not a health-status issue).
+    echo "run-health-check.sh: Lobster workflow failed unexpectedly (rc=${LOBSTER_RC})" >&2
+    [[ -n "$LOBSTER_OUT" ]] && printf '%s\n' "$LOBSTER_OUT" >&2
+    exit 2
+  fi
+
+  # Emit the captured Lobster output to stdout.
+  printf '%s\n' "$LOBSTER_OUT"
+
+  if $TOOL_MODE; then
+    # In tool-mode Lobster wraps output in its own JSON envelope; the caller
+    # is responsible for parsing overall_status from that envelope.  Exit 0
+    # since the workflow itself succeeded; health status lives in the payload.
+    exit 0
+  fi
+
+  # Parse overall_status from the ecs-health-v0 JSON and translate to the
+  # standard health exit code (0=healthy, 1=degraded/critical, 2=no JSON).
+  # Uses sed so no python3 -c inline required.
+  _OVERALL=$( printf '%s' "$LOBSTER_OUT" \
+    | sed -n 's/.*"overall_status":[ ]*"\([^"]*\)".*/\1/p' \
+    | head -1 )
+  case "$_OVERALL" in
+    healthy)                 exit 0 ;;
+    degraded|critical|error) exit 1 ;;
+    "")
+      echo "run-health-check.sh: could not parse overall_status from Lobster output" >&2
+      exit 2 ;;
+    *)
+      # Unknown status — treat as degraded.
+      exit 1 ;;
+  esac
 fi
 
 # ---------------------------------------------------------------------------

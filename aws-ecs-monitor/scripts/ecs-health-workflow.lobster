@@ -81,8 +81,12 @@ steps:
       && scripts/lobster-safe-run.sh scripts/ssl-check.sh --json "$LOBSTER_ARG_SSL_HOST"
       || echo '{}'
 
-  # Step 5: Merge all component blobs into one ecs-health-v0 envelope
+  # Step 5: Merge all component blobs into one ecs-health-v0 envelope.
   # Unknown/empty blobs ({}) are silently ignored by merge-health-report.py.
+  # Wrapped with lobster-safe-run.sh so that a degraded/critical result
+  # (rc=1 from merge-health-report.py) does NOT abort the Lobster workflow.
+  # run-health-check.sh captures this step's stdout and translates the
+  # overall_status field into the appropriate health exit code itself.
   - id: merge
-    command: "scripts/merge-health-report.py --json"
+    command: "scripts/lobster-safe-run.sh scripts/merge-health-report.py --json"
     stdin: "$ecs_check.stdout\n$cloudwatch_check.stdout\n$probe_check.stdout\n$ssl_check.stdout"
