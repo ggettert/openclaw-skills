@@ -143,8 +143,12 @@ PY
   # merge exit code into a health-style code.  The merge step is wrapped with
   # lobster-safe-run.sh so Lobster exits 0 for both healthy and degraded
   # results; this script owns the health exit-code translation.
-  LOBSTER_OUT=$( "${LOBSTER_CMD[@]}" )
-  LOBSTER_RC=$?
+  #
+  # Use `|| LOBSTER_RC=$?` so that set -e does not terminate the script before
+  # the error-handling block below can run (command substitution failures are
+  # treated as compound-command failures under set -e).
+  LOBSTER_RC=0
+  LOBSTER_OUT=$( "${LOBSTER_CMD[@]}" ) || LOBSTER_RC=$?
 
   if [[ $LOBSTER_RC -ne 0 ]]; then
     # Unexpected Lobster workflow failure (not a health-status issue).
@@ -193,10 +197,19 @@ PY
   # Emit the normalized ecs-health-v0 object to stdout.
   printf '%s\n' "$HEALTH_JSON"
 
-  # Parse overall_status and translate to standard health exit code.
-  _OVERALL=$( printf '%s' "$HEALTH_JSON" \
-    | sed -n 's/.*"overall_status":[ ]*"\([^"]*\)".*/\1/p' \
-    | head -1 )
+  # Parse overall_status from the top-level JSON object and translate to
+  # standard health exit code.  Use Python for reliable parsing — a sed/grep
+  # regex can accidentally match a nested overall_status field (e.g., inside
+  # the raw section produced by merge-health-report.py).
+  _OVERALL=$(HEALTH_JSON="$HEALTH_JSON" python3 - <<'PY'
+import json, os, sys
+try:
+    d = json.loads(os.environ.get("HEALTH_JSON", "{}"))
+except json.JSONDecodeError:
+    sys.exit(0)  # empty result; caller handles missing status
+print(d.get("overall_status", ""))
+PY
+  )
   case "$_OVERALL" in
     healthy)                 exit 0 ;;
     degraded|critical|error) exit 1 ;;
@@ -212,9 +225,6 @@ fi
 # ---------------------------------------------------------------------------
 # Direct fallback path (no Lobster)
 # ---------------------------------------------------------------------------
-_JSON_FLAG=""
-$JSON_MODE && _JSON_FLAG="--json"
-
 # _component — run a health sub-script, absorbing exit 1 (degraded/unhealthy
 # health signal) so that set -e does not abort the aggregation group before all
 # components have contributed their JSON.  Exit codes ≥ 2 (script/config
@@ -227,18 +237,24 @@ _component() {
 }
 
 _run_direct() {
+  # Component scripts must always emit JSON so merge-health-report.py can
+  # parse their output — always pass --json regardless of JSON_MODE.
+  # JSON_MODE (--json on this script) was originally intended to propagate to
+  # sub-scripts, but because merge-health-report.py always requires JSON
+  # input, omitting --json from the components would feed non-JSON into the
+  # merger and produce corrupt output.
   {
-    _component "$SCRIPT_DIR/ecs-health.sh" ${_JSON_FLAG:+--json} "$CLUSTER" --region "$REGION"
+    _component "$SCRIPT_DIR/ecs-health.sh" --json "$CLUSTER" --region "$REGION"
 
     ECS_CLUSTER="$CLUSTER" ECS_REGION="$REGION" \
-      _component "$SCRIPT_DIR/cloudwatch-logs.sh" diagnose ${_JSON_FLAG:+--json} --minutes "$MINUTES"
+      _component "$SCRIPT_DIR/cloudwatch-logs.sh" diagnose --json --minutes "$MINUTES"
 
     if [[ -n "$ENDPOINT" ]]; then
-      _component "$SCRIPT_DIR/probe-endpoint.sh" ${_JSON_FLAG:+--json} "$ENDPOINT"
+      _component "$SCRIPT_DIR/probe-endpoint.sh" --json "$ENDPOINT"
     fi
 
     if [[ -n "$SSL_HOST" ]]; then
-      _component "$SCRIPT_DIR/ssl-check.sh" ${_JSON_FLAG:+--json} "$SSL_HOST"
+      _component "$SCRIPT_DIR/ssl-check.sh" --json "$SSL_HOST"
     fi
   } | "$SCRIPT_DIR/merge-health-report.py" --json
 }
