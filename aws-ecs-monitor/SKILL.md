@@ -12,12 +12,11 @@ everything into one structured JSON report.
 ## Scope
 
 Covers:
-- ECS service desired-vs-running task counts via `aws ecs describe-services`
-- ALB target group health via `aws elbv2 describe-target-health`
-- HTTP endpoint liveness + response time via curl
-- SSL certificate expiry via `openssl s_client`
-- CloudWatch log categorization (errors, panics, OOM, 5xx, restarts) via
-  `aws logs filter-log-events`
+- ECS service desired-vs-running task counts
+- ALB target group health
+- HTTP endpoint liveness + response time
+- SSL certificate expiry
+- CloudWatch log categorization (errors, panics, OOM, 5xx, restarts)
 
 Does *not* cover custom Slack alerts, Cost Anomaly findings, or non-ECS
 workloads. See [references/health-thresholds.md](references/health-thresholds.md)
@@ -64,19 +63,9 @@ Each script writes one JSON blob to stdout. `merge-health-report.py` reads
 all blobs (one per line or newline-separated) and emits a single
 [`ecs-health-v0`](references/ecs-health-v0.md) envelope.
 
-## Normalized output shape
+## Output
 
-Conforms to [`references/ecs-health-v0`](references/ecs-health-v0.md).
-Core top-level fields:
-
-- `cluster`, `region`, `generated_at`
-- `overall_status` — `healthy | degraded | critical`
-- `services[]` — name, running, desired, status
-- `targets[]` — target_group, healthy_count, unhealthy_count
-- `endpoints[]` — url, http_status, response_time_ms
-- `certs[]` — host, days_to_expiry, ok
-- `logs` — errors_categorized{}, restart_events[], alb_noise_filtered_count
-- `raw{}` — per-component raw outputs
+Conforms to [`references/ecs-health-v0`](references/ecs-health-v0.md) — full schema and field reference there.
 
 ## Exit codes
 
@@ -113,4 +102,3 @@ All scripts follow the same convention:
 ## Works well with
 
 - `aws-alert-handler` — upstream: normalizes AWS security/alarm events
-- Future: `incident-triage` — recommended downstream for full triage workflow once integrated
