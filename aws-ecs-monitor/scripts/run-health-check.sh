@@ -141,19 +141,30 @@ fi
 _JSON_FLAG=""
 $JSON_MODE && _JSON_FLAG="--json"
 
+# _component — run a health sub-script, absorbing exit 1 (degraded/unhealthy
+# health signal) so that set -e does not abort the aggregation group before all
+# components have contributed their JSON.  Exit codes ≥ 2 (script/config
+# errors) are propagated unchanged, matching the lobster-safe-run.sh pattern
+# used in the Lobster path.
+_component() {
+  local _rc=0
+  "$@" || _rc=$?
+  return $(( _rc == 1 ? 0 : _rc ))
+}
+
 _run_direct() {
   {
-    "$SCRIPT_DIR/ecs-health.sh" ${_JSON_FLAG:+--json} "$CLUSTER" --region "$REGION"
+    _component "$SCRIPT_DIR/ecs-health.sh" ${_JSON_FLAG:+--json} "$CLUSTER" --region "$REGION"
 
     ECS_CLUSTER="$CLUSTER" ECS_REGION="$REGION" \
-      "$SCRIPT_DIR/cloudwatch-logs.sh" diagnose ${_JSON_FLAG:+--json} --minutes "$MINUTES"
+      _component "$SCRIPT_DIR/cloudwatch-logs.sh" diagnose ${_JSON_FLAG:+--json} --minutes "$MINUTES"
 
     if [[ -n "$ENDPOINT" ]]; then
-      "$SCRIPT_DIR/probe-endpoint.sh" ${_JSON_FLAG:+--json} "$ENDPOINT"
+      _component "$SCRIPT_DIR/probe-endpoint.sh" ${_JSON_FLAG:+--json} "$ENDPOINT"
     fi
 
     if [[ -n "$SSL_HOST" ]]; then
-      "$SCRIPT_DIR/ssl-check.sh" ${_JSON_FLAG:+--json} "$SSL_HOST"
+      _component "$SCRIPT_DIR/ssl-check.sh" ${_JSON_FLAG:+--json} "$SSL_HOST"
     fi
   } | "$SCRIPT_DIR/merge-health-report.py" --json
 }
