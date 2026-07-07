@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# run-health-check.sh — ECS health orchestrator with optional Lobster path
+#
+# Detects whether Lobster is available and uses the structured workflow when
+# it is; falls back to the direct pipe-through pattern otherwise.
+#
+# Usage:
+#   scripts/run-health-check.sh <cluster> [options]
+#   ECS_CLUSTER=my-cluster scripts/run-health-check.sh [options]
+#
+# Options:
+#   --region <r>       AWS region (default: us-east-1 or ECS_REGION)
+#   --endpoint <url>   HTTP endpoint to probe (optional)
+#   --ssl-host <host>  Hostname for SSL cert check (optional)
+#   --minutes <n>      CloudWatch lookback window in minutes (default: 30)
+#   --no-lobster       Force direct fallback even if Lobster is installed
+#   --lobster-mode     Require Lobster; exit 3 if not available
+#   --tool-mode        Pass --mode tool to Lobster (JSON envelope output)
+#   --dry-run          Pass --dry-run to Lobster (plan only, no AWS calls)
+#   --json             Pass --json to individual scripts (fallback path)
+#   --help, -h         Show this help
+#
+# Exit codes:
+#   0  — healthy
+#   1  — degraded or unhealthy
+#   2  — script / config error
+#   3  — missing dependency (Lobster required but not available)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+CLUSTER="${ECS_CLUSTER:-}"
+REGION="${ECS_REGION:-us-east-1}"
+ENDPOINT=""
+SSL_HOST=""
+MINUTES=30
+FORCE_DIRECT=false
+REQUIRE_LOBSTER=false
+TOOL_MODE=false
+DRY_RUN=false
+JSON_MODE=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --region)       REGION="${2:?--region requires a value}"; shift 2 ;;
+    --region=*)     REGION="${1#--region=}"; shift ;;
+    --endpoint)     ENDPOINT="${2:?--endpoint requires a value}"; shift 2 ;;
+    --endpoint=*)   ENDPOINT="${1#--endpoint=}"; shift ;;
+    --ssl-host)     SSL_HOST="${2:?--ssl-host requires a value}"; shift 2 ;;
+    --ssl-host=*)   SSL_HOST="${1#--ssl-host=}"; shift ;;
+    --minutes)      MINUTES="${2:?--minutes requires a value}"; shift 2 ;;
+    --minutes=*)    MINUTES="${1#--minutes=}"; shift ;;
+    --no-lobster)   FORCE_DIRECT=true; shift ;;
+    --lobster-mode) REQUIRE_LOBSTER=true; shift ;;
+    --tool-mode)    TOOL_MODE=true; shift ;;
+    --dry-run)      DRY_RUN=true; shift ;;
+    --json)         JSON_MODE=true; shift ;;
+    --help|-h)
+      sed -n '2,/^$/p' "$0" | grep '^#' | sed 's/^# \?//'
+      exit 0 ;;
+    -*)             echo "run-health-check.sh: unknown option: $1" >&2; exit 2 ;;
+    *)              CLUSTER="$1"; shift ;;
+  esac
+done
+
+if [[ -z "$CLUSTER" ]]; then
+  echo "run-health-check.sh: cluster name is required (positional arg or ECS_CLUSTER env)" >&2
+  exit 2
+fi
+
+# ---------------------------------------------------------------------------
+# Lobster detection
+# ---------------------------------------------------------------------------
+_LOBSTER_BIN=""
+if ! $FORCE_DIRECT; then
+  if command -v lobster >/dev/null 2>&1; then
+    _LOBSTER_BIN="lobster"
+  elif command -v npx >/dev/null 2>&1 && npx --no-install @clawdbot/lobster version >/dev/null 2>&1; then
+    _LOBSTER_BIN="npx @clawdbot/lobster"
+  fi
+fi
+
+if $REQUIRE_LOBSTER && [[ -z "$_LOBSTER_BIN" ]]; then
+  echo "run-health-check.sh: Lobster not found and --lobster-mode was requested" >&2
+  echo "  Install: npm install -g @clawdbot/lobster" >&2
+  exit 3
+fi
+
+# ---------------------------------------------------------------------------
+# Lobster path
+# ---------------------------------------------------------------------------
+if [[ -n "$_LOBSTER_BIN" ]]; then
+  WORKFLOW="${SCRIPT_DIR}/ecs-health-workflow.lobster"
+  if [[ ! -f "$WORKFLOW" ]]; then
+    echo "run-health-check.sh: workflow file not found: $WORKFLOW" >&2
+    echo "  Falling back to direct execution." >&2
+    _LOBSTER_BIN=""  # fall through to direct path below
+  fi
+fi
+
+if [[ -n "$_LOBSTER_BIN" ]]; then
+  ARGS_JSON=$(printf '{"cluster":"%s","region":"%s","endpoint":"%s","ssl_host":"%s","minutes":%d}' \
+    "$CLUSTER" "$REGION" "$ENDPOINT" "$SSL_HOST" "$MINUTES")
+
+  LOBSTER_CMD=($_LOBSTER_BIN run)
+  $TOOL_MODE && LOBSTER_CMD+=(--mode tool)
+  $DRY_RUN   && LOBSTER_CMD+=(--dry-run)
+  LOBSTER_CMD+=(--file "$WORKFLOW" --args-json "$ARGS_JSON")
+
+  exec "${LOBSTER_CMD[@]}"
+  # exec replaces this process; lines below are reached only if exec fails
+  echo "run-health-check.sh: Lobster exec failed unexpectedly" >&2
+  exit 2
+fi
+
+# ---------------------------------------------------------------------------
+# Direct fallback path (no Lobster)
+# ---------------------------------------------------------------------------
+_JSON_FLAG=""
+$JSON_MODE && _JSON_FLAG="--json"
+
+_run_direct() {
+  {
+    "$SCRIPT_DIR/ecs-health.sh" ${_JSON_FLAG:+--json} "$CLUSTER" --region "$REGION"
+
+    ECS_CLUSTER="$CLUSTER" ECS_REGION="$REGION" \
+      "$SCRIPT_DIR/cloudwatch-logs.sh" diagnose ${_JSON_FLAG:+--json} --minutes "$MINUTES"
+
+    if [[ -n "$ENDPOINT" ]]; then
+      "$SCRIPT_DIR/probe-endpoint.sh" ${_JSON_FLAG:+--json} "$ENDPOINT"
+    fi
+
+    if [[ -n "$SSL_HOST" ]]; then
+      "$SCRIPT_DIR/ssl-check.sh" ${_JSON_FLAG:+--json} "$SSL_HOST"
+    fi
+  } | "$SCRIPT_DIR/merge-health-report.py" --json
+}
+
+_run_direct

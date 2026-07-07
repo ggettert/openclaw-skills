@@ -1,6 +1,6 @@
 ---
 name: aws-ecs-monitor
-description: "AWS ECS health monitor — point-in-time checks of ECS services, ALB targets, SSL certs, and CloudWatch logs; emits ecs-health-v0 JSON."
+description: "AWS ECS health monitor — ECS services, ALB targets, SSL certs, CloudWatch logs; ecs-health-v0 JSON; optional Lobster orchestration."
 ---
 
 # AWS ECS Monitor
@@ -24,33 +24,54 @@ for what "critical / degraded / healthy" mean per resource type.
 
 ## Usage
 
-### Quick health snapshot (one cluster)
+### Preferred: auto-detecting orchestrator
+
+`run-health-check.sh` uses the Lobster workflow when `lobster` is on PATH (or
+`npx @clawdbot/lobster` is available) and falls back to the direct pipe-through
+pattern transparently:
 
 ```bash
+scripts/run-health-check.sh my-cluster --region us-west-2
+
+# With optional checks
+scripts/run-health-check.sh my-cluster --region us-west-2 \
+  --endpoint https://api.example.com/health \
+  --ssl-host api.example.com --minutes 60
+
+# Force direct path (no Lobster)
+scripts/run-health-check.sh my-cluster --no-lobster
+```
+
+### Lobster path (explicit)
+
+```bash
+lobster run --file scripts/ecs-health-workflow.lobster \
+  --args-json '{"cluster":"my-cluster","region":"us-west-2"}'
+
+# Dry-run (no AWS calls, validate plan only)
+lobster run --dry-run --file scripts/ecs-health-workflow.lobster \
+  --args-json '{"cluster":"my-cluster"}'
+```
+
+See [references/lobster-integration.md](references/lobster-integration.md) for
+full args reference, tool-mode usage, and Lobster install instructions.
+
+### Direct fallback path (no Lobster required)
+
+```bash
+# Quick health snapshot
 scripts/ecs-health.sh --json my-cluster --region us-west-2
-```
 
-### Probe an endpoint
-
-```bash
+# Probe an endpoint
 scripts/probe-endpoint.sh --json https://api.example.com/health
-```
 
-### SSL expiry check
-
-```bash
+# SSL expiry check
 scripts/ssl-check.sh --json api.example.com
-```
 
-### CloudWatch log diagnosis
-
-```bash
+# CloudWatch log diagnosis
 ECS_CLUSTER=my-cluster scripts/cloudwatch-logs.sh diagnose --json --minutes 60
-```
 
-### Full merged report (pipe-through pattern)
-
-```bash
+# Full merged report (pipe-through pattern)
 {
   scripts/ecs-health.sh --json my-cluster --region us-west-2
   scripts/probe-endpoint.sh --json https://api.example.com/health
@@ -81,6 +102,9 @@ All scripts follow the same convention:
 
 ## Scripts
 
+- `scripts/run-health-check.sh` — Orchestrator: Lobster if available, direct fallback otherwise
+- `scripts/ecs-health-workflow.lobster` — Lobster workflow (5 steps: ecs, cloudwatch, probe, ssl, merge)
+- `scripts/lobster-safe-run.sh` — Exit-code wrapper so degraded (exit 1) steps don't abort Lobster
 - `scripts/ecs-health.sh` — ECS service status + ALB target health
 - `scripts/probe-endpoint.sh` — HTTP liveness + response-time probe
 - `scripts/ssl-check.sh` — SSL certificate expiry via openssl
@@ -95,6 +119,7 @@ All scripts follow the same convention:
 
 ## References
 
+- [references/lobster-integration.md](references/lobster-integration.md) — Lobster path usage, args, workflow steps, install
 - [references/health-thresholds.md](references/health-thresholds.md) — critical / degraded / healthy definitions
 - [references/log-categorization.md](references/log-categorization.md) — error categories + ALB noise filter rules
 - [references/ecs-health-v0.md](references/ecs-health-v0.md) — full schema contract
