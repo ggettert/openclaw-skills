@@ -94,6 +94,10 @@ def _merge(blobs: list[dict]) -> dict:
             services = blob.get("services", [])
             targets = blob.get("targets", [])
             status_scores.append(blob.get("overall_status", "healthy"))
+            # Independent target rollup: "empty"/"error"/"degraded" all count as
+            # at least "degraded" — "empty" means no registered targets serving traffic
+            if any(t.get("health") in ("empty", "error", "degraded") for t in targets):
+                status_scores.append("degraded")
 
             # Also pick up any logs stashed inside ecs_health blob
             logs_block = blob.get("logs", {})

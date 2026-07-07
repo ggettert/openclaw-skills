@@ -70,7 +70,7 @@ try:
 except Exception:
     print(0)
 PY
-) 2>/dev/null || RESPONSE_TIME_MS=0
+) 2>/dev/null
 
 # Determine health: 0xx = unreachable, 5xx = server error → exit 1
 OK=true

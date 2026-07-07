@@ -68,13 +68,15 @@ trap 'rm -rf "$TMPDIR_LOCAL"' EXIT
 # 1. ECS service status
 # ---------------------------------------------------------------------------
 _detect_services() {
-  aws ecs list-services --cluster "$CLUSTER" --region "$REGION" --output json 2>/dev/null \
-    | python3 -c "
+  local _svc_json
+  _svc_json=$(aws ecs list-services --cluster "$CLUSTER" --region "$REGION" --output json 2>/dev/null) || true
+  [[ -z "$_svc_json" ]] && return
+  python3 - "$_svc_json" <<'PY' 2>/dev/null || true
 import json, sys
-data = json.load(sys.stdin)
+data = json.loads(sys.argv[1])
 arns = data.get('serviceArns', [])
 print(' '.join(a.split('/')[-1] for a in arns))
-" 2>/dev/null || true
+PY
 }
 
 if [[ -n "${ECS_SERVICES:-}" ]]; then
@@ -162,7 +164,7 @@ elif any(s["health"] == "degraded" for s in services_out):
 print(json.dumps({"overall": overall, "services": services_out, "issues": issues}))
 ' 2>/dev/null) || _ecs_parsed='{"overall":"critical","services":[],"issues":["Failed to parse ECS response"]}'
 
-_ecs_overall=$(echo "$_ecs_parsed" | python3 -c "import json,sys; print(json.load(sys.stdin).get('overall','critical'))" 2>/dev/null || echo "critical")
+_ecs_overall=$(echo "$_ecs_parsed" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("overall","critical"))' 2>/dev/null || echo "critical")
 [[ "$_ecs_overall" == "critical" ]] && OVERALL="critical"
 [[ "$_ecs_overall" == "degraded" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"
 
@@ -224,14 +226,15 @@ for tg in tgs:
         "health": tg_health,
     })
 
-# "error" (AWS API failure) must roll up to at least "degraded" — never "healthy"
+# "error", "degraded", and "empty" must all roll up to at least "degraded" — never "healthy"
+# "empty" = no registered targets (no healthy targets serving traffic)
 overall = "healthy"
-if any(t["health"] in ("error", "degraded") for t in targets_out):
+if any(t["health"] in ("empty", "error", "degraded") for t in targets_out):
     overall = "degraded"
 print(json.dumps({"overall": overall, "targets": targets_out, "issues": issues}))
 ' "$REGION" 2>/dev/null) || _alb_parsed='{"overall":"error","targets":[],"issues":["ALB query failed"]}'
 
-_alb_overall=$(echo "$_alb_parsed" | python3 -c "import json,sys; print(json.load(sys.stdin).get('overall','error'))" 2>/dev/null || echo "error")
+_alb_overall=$(echo "$_alb_parsed" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("overall","error"))' 2>/dev/null || echo "error")
 [[ "$_alb_overall" == "degraded" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"
 # "error" from ALB query failure also rolls up to at least degraded at cluster level
 [[ "$_alb_overall" == "error" && "$OVERALL" == "healthy" ]] && OVERALL="degraded"

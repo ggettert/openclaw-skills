@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cloudwatch-logs.sh — CloudWatch log pull, categorization, and restart detection
+# cloudwatch-logs.sh - CloudWatch log pull, categorization, and restart detection
 #
 # Usage:
 #   scripts/cloudwatch-logs.sh diagnose --json [--minutes N]
@@ -17,10 +17,10 @@
 #   ECS_LOG_PATTERN    Log group pattern with {service} placeholder (default: /ecs/{service})
 #
 # Exit codes:
-#   0  — success / no issues found
-#   1  — issues found (usable JSON still emitted in --json mode)
-#   2  — script error (missing required config or dep)
-#   3  — missing required dependency (aws, python3)
+#   0  - success / no issues found
+#   1  - issues found (usable JSON still emitted in --json mode)
+#   2  - script error (missing required config or dep)
+#   3  - missing required dependency (aws, python3)
 
 set -euo pipefail
 
@@ -50,12 +50,14 @@ LOG_PATTERN="${ECS_LOG_PATTERN:-/ecs/{service}}"
 # Service detection
 # ---------------------------------------------------------------------------
 _detect_services() {
-  aws ecs list-services --cluster "$CLUSTER" --region "$REGION" --output json 2>/dev/null \
-    | python3 -c "
+  local _svc_json
+  _svc_json=$(aws ecs list-services --cluster "$CLUSTER" --region "$REGION" --output json 2>/dev/null) || true
+  [[ -z "$_svc_json" ]] && return
+  python3 - "$_svc_json" <<'PY' 2>/dev/null || true
 import json, sys
-data = json.load(sys.stdin)
+data = json.loads(sys.argv[1])
 print(' '.join(a.split('/')[-1] for a in data.get('serviceArns', [])))
-" 2>/dev/null || true
+PY
 }
 
 declare -a ALL_SERVICES
@@ -131,7 +133,7 @@ _resolve_services() {
 _pull_logs() {
   local svc="$1" log_group="${LOG_GROUPS[$1]}"
   local start_ms end_ms
-  # Pass MINUTES via argv — no shell interpolation into Python
+  # Pass MINUTES via argv - no shell interpolation into Python
   start_ms=$(python3 - "$MINUTES" <<'PY'
 import time, sys
 print(int((time.time() - int(sys.argv[1]) * 60) * 1000))
@@ -151,14 +153,14 @@ PY
 }
 
 # ---------------------------------------------------------------------------
-# cmd: pull — raw log events
+# cmd: pull - raw log events
 # ---------------------------------------------------------------------------
 cmd_pull() {
   for svc in $(_resolve_services "$SERVICE"); do
     local raw; raw=$(_pull_logs "$svc")
     local lg="${LOG_GROUPS[$svc]}"
     if $JSON_OUT; then
-      # Pass svc/lg/minutes via argv — no shell interpolation into Python
+      # Pass svc/lg/minutes via argv - no shell interpolation into Python
       echo "$raw" | python3 -c '
 import json, sys
 svc, lg, minutes = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -167,21 +169,22 @@ events = d.get("events", [])
 print(json.dumps({"service": svc, "log_group": lg, "minutes": minutes, "count": len(events), "events": events}, indent=2))
 ' "$svc" "$lg" "$MINUTES"
     else
-      local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))")
-      echo "=== $svc ($lg) — $cnt events in last ${MINUTES}m ==="
-      echo "$raw" | python3 -c "
+      local cnt; cnt=$(echo "$raw" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("events",[])))')
+      echo "=== $svc ($lg) - $cnt events in last ${MINUTES}m ==="
+      python3 - "$raw" <<'PY' 2>/dev/null
 import json, sys, datetime
-for e in json.load(sys.stdin).get('events', []):
+for e in json.loads(sys.argv[1]).get('events', []):
     ts = datetime.datetime.fromtimestamp(e['timestamp']/1000, datetime.timezone.utc).strftime('%H:%M:%S')
-    m  = e.get('message','').strip(); m = m[:500]+'...' if len(m)>500 else m
-    print(f'  [{ts}] {m}')" 2>/dev/null
+    m  = e.get('message', '').strip(); m = m[:500]+'...' if len(m) > 500 else m
+    print(f'  [{ts}] {m}')
+PY
       echo ""
     fi
   done
 }
 
 # ---------------------------------------------------------------------------
-# cmd: errors — filter for error-level log lines
+# cmd: errors - filter for error-level log lines
 # ---------------------------------------------------------------------------
 cmd_errors() {
   local _orig_filter="$FILTER"
@@ -189,11 +192,11 @@ cmd_errors() {
   local _found=false
   for svc in $(_resolve_services "$SERVICE"); do
     local raw; raw=$(_pull_logs "$svc")
-    local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))" 2>/dev/null || echo 0)
+    local cnt; cnt=$(echo "$raw" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("events",[])))' 2>/dev/null || echo 0)
     if [[ "$cnt" -gt 0 ]]; then
       _found=true
       if $JSON_OUT; then
-        # Pass svc via argv — no shell interpolation into Python
+        # Pass svc via argv - no shell interpolation into Python
         echo "$raw" | python3 -c '
 import json, sys
 svc = sys.argv[1]
@@ -201,17 +204,18 @@ d = json.load(sys.stdin); e = d.get("events", [])
 print(json.dumps({"service": svc, "error_count": len(e), "events": e}, indent=2))
 ' "$svc"
       else
-        echo "🔴 $svc — $cnt error(s) in last ${MINUTES}m:"
-        echo "$raw" | python3 -c "
+        echo "🔴 $svc - $cnt error(s) in last ${MINUTES}m:"
+        python3 - "$raw" <<'PY' 2>/dev/null
 import json, sys, datetime
-for e in json.load(sys.stdin).get('events', []):
+for e in json.loads(sys.argv[1]).get('events', []):
     ts = datetime.datetime.fromtimestamp(e['timestamp']/1000, datetime.timezone.utc).strftime('%H:%M:%S')
-    m  = e.get('message','').strip(); m = m[:300]+'...' if len(m)>300 else m
-    print(f'  [{ts}] {m}')" 2>/dev/null
+    m  = e.get('message', '').strip(); m = m[:300]+'...' if len(m) > 300 else m
+    print(f'  [{ts}] {m}')
+PY
         echo ""
       fi
     else
-      $JSON_OUT || echo "✅ $svc — no errors in last ${MINUTES}m"
+      $JSON_OUT || echo "✅ $svc - no errors in last ${MINUTES}m"
     fi
   done
   FILTER="$_orig_filter"
@@ -219,7 +223,7 @@ for e in json.load(sys.stdin).get('events', []):
 }
 
 # ---------------------------------------------------------------------------
-# cmd: diagnose — categorize errors per service, ALB noise filter applied
+# cmd: diagnose - categorize errors per service, ALB noise filter applied
 # ---------------------------------------------------------------------------
 cmd_diagnose() {
   local _all_categorized='{}'
@@ -306,15 +310,16 @@ print(json.dumps({
       if [[ "$_has_issues" == "True" ]]; then
         _issues=true
         echo "⚠️  $svc issues:"
-        echo "$_result" | python3 -c "
+        python3 - "$_result" <<'PY' 2>/dev/null
 import json, sys
-d = json.load(sys.stdin)
+d = json.loads(sys.argv[1])
 for cat, cnt in d.get('errors_categorized', {}).items():
     print(f'  {cat}: {cnt}')
-print(f'  restarts detected: {len(d.get(\"restart_events\",[]))}')" 2>/dev/null
+print(f'  restarts detected: {len(d.get("restart_events", []))}')
+PY
         echo ""
       else
-        $VERBOSE && echo "✅ $svc — no categorized errors"
+        $VERBOSE && echo "✅ $svc - no categorized errors"
       fi
     fi
   done
@@ -324,7 +329,7 @@ print(f'  restarts detected: {len(d.get(\"restart_events\",[]))}')" 2>/dev/null
 }
 
 # ---------------------------------------------------------------------------
-# cmd: restarts — detect container restart events
+# cmd: restarts - detect container restart events
 # ---------------------------------------------------------------------------
 cmd_restarts() {
   local _orig_filter="$FILTER"
@@ -332,7 +337,7 @@ cmd_restarts() {
   for svc in $(_resolve_services "$SERVICE"); do
     local raw; raw=$(_pull_logs "$svc")
     if $JSON_OUT; then
-      # Pass svc/minutes via argv — no shell interpolation into Python
+      # Pass svc/minutes via argv - no shell interpolation into Python
       echo "$raw" | python3 -c '
 import json, sys, re, datetime
 
@@ -356,26 +361,27 @@ for e in events:
 print(json.dumps({"service": svc, "restart_events": restarts, "count": len(restarts), "minutes": minutes}, indent=2))
 ' "$svc" "$MINUTES"
     else
-      local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))" 2>/dev/null || echo 0)
-      echo "=== $svc — restart scan (${MINUTES}m, $cnt candidate events) ==="
-      echo "$raw" | python3 -c "
+      local cnt; cnt=$(echo "$raw" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("events",[])))' 2>/dev/null || echo 0)
+      echo "=== $svc - restart scan (${MINUTES}m, $cnt candidate events) ==="
+      python3 - "$raw" <<'PY' 2>/dev/null
 import json, sys, re, datetime
-events = json.load(sys.stdin).get('events', [])
+events = json.loads(sys.argv[1]).get('events', [])
 startup_re  = re.compile(r'(?i)(starting|started|listening|running on|ready)')
 shutdown_re = re.compile(r'(?i)(shutting down|stopped|sigterm|graceful)')
 for e in events:
-    msg = e.get('message','').strip()
+    msg = e.get('message', '').strip()
     ts  = datetime.datetime.fromtimestamp(e['timestamp']/1000, datetime.timezone.utc).strftime('%H:%M:%S')
     if startup_re.search(msg):  print(f'  🟢 [{ts}] {msg[:200]}')
     if shutdown_re.search(msg): print(f'  🔴 [{ts}] {msg[:200]}')
-print()" 2>/dev/null
+print()
+PY
     fi
   done
   FILTER="$_orig_filter"
 }
 
 # ---------------------------------------------------------------------------
-# cmd: summary — brief counts across all services
+# cmd: summary - brief counts across all services
 # ---------------------------------------------------------------------------
 cmd_summary() {
   if $JSON_OUT; then
@@ -383,10 +389,10 @@ cmd_summary() {
     SERVICE="all"
     cmd_diagnose
   else
-    echo "=== CloudWatch Summary — last ${MINUTES}m (cluster: $CLUSTER) ==="
+    echo "=== CloudWatch Summary - last ${MINUTES}m (cluster: $CLUSTER) ==="
     for svc in "${ALL_SERVICES[@]}"; do
       local raw; raw=$(_pull_logs "$svc")
-      local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))" 2>/dev/null || echo 0)
+      local cnt; cnt=$(echo "$raw" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("events",[])))' 2>/dev/null || echo 0)
       echo "  $svc: $cnt log events"
     done
   fi

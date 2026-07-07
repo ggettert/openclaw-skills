@@ -106,7 +106,7 @@ bump to v1 and breaking changes will require a new version.
 | `target_group` | string | yes | Target group name. |
 | `healthy_count` | integer | yes | Number of healthy registered targets. |
 | `unhealthy_count` | integer | yes | Number of unhealthy registered targets. |
-| `health` | string enum | yes | `healthy`, `degraded`, `empty`, or `error`. |
+| `health` | string enum | yes | Aggregated target group health. `healthy` — all targets passing ALB health checks; `degraded` — one or more targets failing health checks; `empty` — target group has no registered targets (no healthy targets serving traffic; counts as at least `degraded` in any roll-up); `error` — AWS API call failed and target health is unknown (also counts as at least `degraded`). |
 
 ### `endpoints[]` items
 
