@@ -153,20 +153,48 @@ PY
     exit 2
   fi
 
-  # Emit the captured Lobster output to stdout.
-  printf '%s\n' "$LOBSTER_OUT"
-
   if $TOOL_MODE; then
     # In tool-mode Lobster wraps output in its own JSON envelope; the caller
     # is responsible for parsing overall_status from that envelope.  Exit 0
     # since the workflow itself succeeded; health status lives in the payload.
+    printf '%s\n' "$LOBSTER_OUT"
     exit 0
   fi
 
-  # Parse overall_status from the ecs-health-v0 JSON and translate to the
-  # standard health exit code (0=healthy, 1=degraded/critical, 2=no JSON).
-  # Uses sed so no python3 -c inline required.
-  _OVERALL=$( printf '%s' "$LOBSTER_OUT" \
+  # Normal mode: normalize Lobster output shape.
+  # Lobster may emit the ecs-health-v0 object directly, or wrap it in a
+  # one-element list [ { ... } ].  Unwrap the singleton list; pass an object
+  # through unchanged.  Unrecognized shapes are rejected with rc=2 and useful
+  # stderr so diagnostics are not lost.
+  HEALTH_JSON=$(LOBSTER_RAW="$LOBSTER_OUT" python3 - <<'PY'
+import json, os, sys
+raw = os.environ.get("LOBSTER_RAW", "")
+try:
+    parsed = json.loads(raw)
+except json.JSONDecodeError as e:
+    print("run-health-check.sh: Lobster output is not valid JSON: {}".format(e), file=sys.stderr)
+    print(raw, file=sys.stderr)
+    sys.exit(2)
+if isinstance(parsed, list):
+    if len(parsed) == 1 and isinstance(parsed[0], dict):
+        parsed = parsed[0]
+    else:
+        print("run-health-check.sh: unexpected Lobster output shape (list with {} elements)".format(len(parsed)), file=sys.stderr)
+        print(raw, file=sys.stderr)
+        sys.exit(2)
+if not isinstance(parsed, dict):
+    print("run-health-check.sh: unexpected Lobster output shape (expected object or singleton list)", file=sys.stderr)
+    print(raw, file=sys.stderr)
+    sys.exit(2)
+print(json.dumps(parsed))
+PY
+  ) || exit $?
+
+  # Emit the normalized ecs-health-v0 object to stdout.
+  printf '%s\n' "$HEALTH_JSON"
+
+  # Parse overall_status and translate to standard health exit code.
+  _OVERALL=$( printf '%s' "$HEALTH_JSON" \
     | sed -n 's/.*"overall_status":[ ]*"\([^"]*\)".*/\1/p' \
     | head -1 )
   case "$_OVERALL" in

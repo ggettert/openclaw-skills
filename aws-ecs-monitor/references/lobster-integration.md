@@ -120,3 +120,14 @@ Or use without installing via `npx @clawdbot/lobster`.
 
 The final merged output always conforms to
 [`ecs-health-v0`](ecs-health-v0.md) regardless of which path ran.
+
+### Normal mode vs tool mode shape
+
+| Mode | Output shape | Notes |
+|------|-------------|-------|
+| Normal (default) | `{ cluster, region, overall_status, … }` | `run-health-check.sh` unwraps any singleton array Lobster emits, so callers always receive a plain ecs-health-v0 object. |
+| Tool mode (`--tool-mode`) | Lobster envelope `{ ok, status, output, … }` | Raw Lobster envelope is passed through unchanged; caller parses `overall_status` from the nested payload. |
+
+If Lobster emits a one-element list containing the health object (a known
+Lobster serialization artifact), normal mode automatically unwraps it to the
+object form. Any other unrecognized shape causes rc=2 with diagnostic stderr.
