@@ -131,8 +131,13 @@ _resolve_services() {
 _pull_logs() {
   local svc="$1" log_group="${LOG_GROUPS[$1]}"
   local start_ms end_ms
-  start_ms=$(python3 -c "import time; print(int((time.time() - $MINUTES * 60) * 1000))")
-  end_ms=$(python3 -c "import time; print(int(time.time() * 1000))")
+  # Pass MINUTES via argv — no shell interpolation into Python
+  start_ms=$(python3 - "$MINUTES" <<'PY'
+import time, sys
+print(int((time.time() - int(sys.argv[1]) * 60) * 1000))
+PY
+)
+  end_ms=$(python3 -c 'import time; print(int(time.time() * 1000))')
 
   local _cmd=(aws logs filter-log-events
     --log-group-name "$log_group"
@@ -153,11 +158,14 @@ cmd_pull() {
     local raw; raw=$(_pull_logs "$svc")
     local lg="${LOG_GROUPS[$svc]}"
     if $JSON_OUT; then
-      echo "$raw" | python3 -c "
+      # Pass svc/lg/minutes via argv — no shell interpolation into Python
+      echo "$raw" | python3 -c '
 import json, sys
+svc, lg, minutes = sys.argv[1], sys.argv[2], int(sys.argv[3])
 d = json.load(sys.stdin)
-events = d.get('events', [])
-print(json.dumps({'service':'$svc','log_group':'$lg','minutes':$MINUTES,'count':len(events),'events':events},indent=2))"
+events = d.get("events", [])
+print(json.dumps({"service": svc, "log_group": lg, "minutes": minutes, "count": len(events), "events": events}, indent=2))
+' "$svc" "$lg" "$MINUTES"
     else
       local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))")
       echo "=== $svc ($lg) — $cnt events in last ${MINUTES}m ==="
@@ -185,10 +193,13 @@ cmd_errors() {
     if [[ "$cnt" -gt 0 ]]; then
       _found=true
       if $JSON_OUT; then
-        echo "$raw" | python3 -c "
+        # Pass svc via argv — no shell interpolation into Python
+        echo "$raw" | python3 -c '
 import json, sys
-d = json.load(sys.stdin); e = d.get('events', [])
-print(json.dumps({'service':'$svc','error_count':len(e),'events':e},indent=2))"
+svc = sys.argv[1]
+d = json.load(sys.stdin); e = d.get("events", [])
+print(json.dumps({"service": svc, "error_count": len(e), "events": e}, indent=2))
+' "$svc"
       else
         echo "🔴 $svc — $cnt error(s) in last ${MINUTES}m:"
         echo "$raw" | python3 -c "
@@ -219,43 +230,46 @@ cmd_diagnose() {
   for svc in $(_resolve_services "$SERVICE"); do
     local raw; raw=$(_pull_logs "$svc")
 
+    # Pass svc via argv so no shell variables are interpolated into Python source.
+    # stdin carries the raw log JSON; argv[1] carries the service name.
     local _result
-    _result=$(echo "$raw" | python3 -c "
+    _result=$(echo "$raw" | python3 -c '
 import json, sys, re, datetime
 
-events = json.load(sys.stdin).get('events', [])
+svc = sys.argv[1]
+events = json.load(sys.stdin).get("events", [])
 
 # Error categories (matching the local skill logic)
 categories = {
-    'panic':            r'(?i)\bpanic\b',
-    'fatal':            r'(?i)\bfatal\b',
-    'oom':              r'(?i)(out of memory|OOMKilled|oom_kill)',
-    'timeout':          r'(?i)(timeout|timed out|deadline exceeded)',
-    'connection_error': r'(?i)(connection refused|connection reset|ECONNREFUSED)',
-    'http_5xx':         r'HTTP/\d \"\d{3}\"|\bstatus[=: ]+5\d{2}',
-    'python_traceback': r'Traceback \(most recent call last\)',
-    'exception':        r'(?i)\bexception\b',
-    'auth_error':       r'(?i)(permission denied|unauthorized|forbidden|AccessDenied)',
-    'structured_error': r'\"level\"\s*:\s*\"error\"',
-    'error':            r'(?i)\bERROR\b',
+    "panic":            r"(?i)\bpanic\b",
+    "fatal":            r"(?i)\bfatal\b",
+    "oom":              r"(?i)(out of memory|OOMKilled|oom_kill)",
+    "timeout":          r"(?i)(timeout|timed out|deadline exceeded)",
+    "connection_error": r"(?i)(connection refused|connection reset|ECONNREFUSED)",
+    "http_5xx":         r"HTTP/\d \"\d{3}\"|\bstatus[=: ]+5\d{2}",
+    "python_traceback": r"Traceback \(most recent call last\)",
+    "exception":        r"(?i)\bexception\b",
+    "auth_error":       r"(?i)(permission denied|unauthorized|forbidden|AccessDenied)",
+    "structured_error": r"\"level\"\s*:\s*\"error\"",
+    "error":            r"(?i)\bERROR\b",
 }
 
 # ALB health-check noise filter
-ALB_NOISE_PATTERN = re.compile(r'\"(GET|HEAD) /health(check|z|/check)? HTTP/\d')
+ALB_NOISE_PATTERN = re.compile(r"\"(GET|HEAD) /health(check|z|/check)? HTTP/\d")
 
 counts   = {k: 0 for k in categories}
 noise    = 0
 restarts = []
 
 # Startup / shutdown patterns for restart detection
-startup_re  = re.compile(r'(?i)(starting|started|listening|running on|ready|uvicorn running|gin-gonic|next start)')
-shutdown_re = re.compile(r'(?i)(shutting down|stopped|sigterm|sigquit|graceful shutdown)')
+startup_re  = re.compile(r"(?i)(starting|started|listening|running on|ready|uvicorn running|gin-gonic|next start)")
+shutdown_re = re.compile(r"(?i)(shutting down|stopped|sigterm|sigquit|graceful shutdown)")
 
 for e in events:
-    msg = e.get('message', '')
+    msg = e.get("message", "")
     ts  = datetime.datetime.fromtimestamp(
-        e['timestamp']/1000, datetime.timezone.utc
-    ).strftime('%Y-%m-%dT%H:%M:%SZ')
+        e["timestamp"]/1000, datetime.timezone.utc
+    ).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     if ALB_NOISE_PATTERN.search(msg):
         noise += 1
@@ -265,22 +279,30 @@ for e in events:
         if re.search(pat, msg):
             counts[cat] += 1
 
-    if startup_re.search(msg) or shutdown_re.search(msg):
-        restarts.append({'timestamp': ts, 'message': msg.strip()[:200], 'service': '$svc'})
+    # Determine restart event kind before appending (fixes missing "kind" field)
+    is_startup  = bool(startup_re.search(msg))
+    is_shutdown = bool(shutdown_re.search(msg))
+    if is_startup or is_shutdown:
+        kind = "startup" if is_startup else "shutdown"
+        restarts.append({"timestamp": ts, "kind": kind, "message": msg.strip()[:200], "service": svc})
 
 non_zero = {k: v for k, v in counts.items() if v > 0}
 print(json.dumps({
-    'service':             '$svc',
-    'errors_categorized':  non_zero,
-    'restart_events':      restarts,
-    'alb_noise_filtered':  noise,
-    'has_issues':          bool(non_zero),
-}))" 2>/dev/null) || _result='{"service":"'"$svc"'","errors_categorized":{},"restart_events":[],"alb_noise_filtered":0,"has_issues":false}'
+    "service":            svc,
+    "errors_categorized": non_zero,
+    "restart_events":     restarts,
+    "alb_noise_filtered": noise,
+    "has_issues":         bool(non_zero),
+}))
+' "$svc" 2>/dev/null) || _result='{"service":"'"$svc"'","errors_categorized":{},"restart_events":[],"alb_noise_filtered":0,"has_issues":false}'
 
     if $JSON_OUT; then
       echo "$_result"
+      # Honor has_issues even in JSON mode so exit code is correct (fix for diagnose --json)
+      local _has_issues_j; _has_issues_j=$(echo "$_result" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("has_issues",False))' 2>/dev/null || echo False)
+      [[ "$_has_issues_j" == "True" ]] && _issues=true
     else
-      local _has_issues; _has_issues=$(echo "$_result" | python3 -c "import json,sys;print(json.load(sys.stdin).get('has_issues',False))" 2>/dev/null || echo False)
+      local _has_issues; _has_issues=$(echo "$_result" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("has_issues",False))' 2>/dev/null || echo False)
       if [[ "$_has_issues" == "True" ]]; then
         _issues=true
         echo "⚠️  $svc issues:"
@@ -310,26 +332,29 @@ cmd_restarts() {
   for svc in $(_resolve_services "$SERVICE"); do
     local raw; raw=$(_pull_logs "$svc")
     if $JSON_OUT; then
-      echo "$raw" | python3 -c "
+      # Pass svc/minutes via argv — no shell interpolation into Python
+      echo "$raw" | python3 -c '
 import json, sys, re, datetime
 
-events = json.load(sys.stdin).get('events', [])
-startup_re  = re.compile(r'(?i)(starting|started|listening|running on|ready)')
-shutdown_re = re.compile(r'(?i)(shutting down|stopped|sigterm|graceful)')
+svc, minutes = sys.argv[1], int(sys.argv[2])
+events = json.load(sys.stdin).get("events", [])
+startup_re  = re.compile(r"(?i)(starting|started|listening|running on|ready)")
+shutdown_re = re.compile(r"(?i)(shutting down|stopped|sigterm|graceful)")
 
 restarts = []
 for e in events:
-    msg = e.get('message','').strip()
+    msg = e.get("message", "").strip()
     ts  = datetime.datetime.fromtimestamp(
-        e['timestamp']/1000, datetime.timezone.utc
-    ).strftime('%Y-%m-%dT%H:%M:%SZ')
+        e["timestamp"]/1000, datetime.timezone.utc
+    ).strftime("%Y-%m-%dT%H:%M:%SZ")
     kind = None
-    if startup_re.search(msg):  kind = 'startup'
-    if shutdown_re.search(msg): kind = 'shutdown'
+    if startup_re.search(msg):  kind = "startup"
+    if shutdown_re.search(msg): kind = "shutdown"
     if kind:
-        restarts.append({'timestamp': ts, 'kind': kind, 'message': msg[:200]})
+        restarts.append({"timestamp": ts, "kind": kind, "message": msg[:200]})
 
-print(json.dumps({'service':'$svc','restart_events':restarts,'count':len(restarts),'minutes':$MINUTES},indent=2))"
+print(json.dumps({"service": svc, "restart_events": restarts, "count": len(restarts), "minutes": minutes}, indent=2))
+' "$svc" "$MINUTES"
     else
       local cnt; cnt=$(echo "$raw" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('events',[])))" 2>/dev/null || echo 0)
       echo "=== $svc — restart scan (${MINUTES}m, $cnt candidate events) ==="
