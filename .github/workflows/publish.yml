@@ -32,7 +32,7 @@ concurrency:
 jobs:
   publish:
     name: Publish skill(s) to ClawHub
-    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v1
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v0.23.1
     permissions:
       contents: read
       id-token: write
