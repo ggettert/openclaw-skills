@@ -7,7 +7,9 @@ AgentSkills I've published to [ClawHub](https://clawhub.ai/ggettert).
 | Skill | Description |
 |---|---|
 | [`aws-alert-handler`](./aws-alert-handler/) | Normalize AWS alert JSON (Security Hub ASFF, Inspector v2, CloudWatch alarms) into a consistent shape for downstream triage. |
+| [`aws-ecs-monitor`](./aws-ecs-monitor/) | AWS ECS health monitoring with CloudWatch log analysis — ECS services, ALB targets, SSL certs, ecs-health-v0 JSON. |
 | [`incident-triage`](https://clawhub.ai/ggettert/incident-triage) | Structured 5-step incident triage (classify → scope → correlate → investigate → act). Source not in this repo yet. |
+| [`structured-pr-review`](./structured-pr-review/) | Layered PR code review with severity tiers (MUST FIX/SHOULD FIX/SUGGESTION) and a mode for addressing reviewer comments. Default path uses `gh` CLI only; optional Lobster pipeline for parallel data gathering. |
 
 ## Interfaces
 
