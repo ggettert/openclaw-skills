@@ -137,9 +137,8 @@ def check_python_files(skill_dir: Path, errors: list) -> None:
 def check_no_double_quoted_inline_python(skill_dir: Path, errors: list) -> None:
     """Flag double-quoted inline Python: python3 -c "...".
 
-    Single-quoted inline Python (python3 -c '...') is the accepted form in
-    this repo (used extensively in aws-ecs-monitor shell scripts).  The repo
-    convention bans only the double-quoted variant, which is harder to audit.
+    Single-quoted inline Python (python3 -c '...') is accepted here; this
+    check bans only the double-quoted variant, which is harder to audit.
     """
     # Matches: python3 -c "
     pattern = re.compile(r'python3\s+-c\s+"')
