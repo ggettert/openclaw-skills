@@ -28,11 +28,14 @@ Direct mapping from `Severity.Label`:
 If `Label` is missing, the parser falls back to the numeric
 `Severity.Normalized` score (0-100):
 
-- 90-100: CRITICAL
-- 70-89:  HIGH
-- 40-69:  MEDIUM
-- 1-39:   LOW
-- 0:      INFORMATIONAL
+- ≥ 90: CRITICAL
+- 70–89: HIGH
+- 40–69: MEDIUM
+- 1–39:  LOW
+- 0:     INFORMATIONAL
+
+(AWS defines the Normalized field as 0–100. The thresholds use `>=`
+comparisons, so boundaries are inclusive on the lower bound of each range.)
 
 ---
 

@@ -1,0 +1,26 @@
+{
+  "source": "aws.inspector2",
+  "detail-type": "Inspector2 Finding",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "time": "2026-04-10T03:54:58Z",
+  "detail": {
+    "findingArn": "arn:aws:inspector2:us-west-2:123456789012:finding/abc123",
+    "severity": "HIGH",
+    "type": "PACKAGE_VULNERABILITY",
+    "awsAccountId": "123456789012",
+    "title": "CVE-2026-1234 in openssl 3.0.7",
+    "description": "A vulnerability in OpenSSL's TLS handshake implementation allows remote attackers to cause a denial of service.",
+    "status": "ACTIVE",
+    "firstObservedAt": "2026-04-10T03:54:58.106Z",
+    "updatedAt": "2026-04-10T03:54:58.106Z",
+    "inspectorScore": 8.1,
+    "resources": [
+      {
+        "id": "arn:aws:ecr:us-west-2:123456789012:repository/myapp",
+        "type": "AWS_ECR_CONTAINER_IMAGE",
+        "region": "us-west-2"
+      }
+    ]
+  }
+}

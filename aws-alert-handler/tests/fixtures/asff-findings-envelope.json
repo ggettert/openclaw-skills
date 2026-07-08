@@ -1,0 +1,18 @@
+{
+  "Findings": [
+    {
+      "SchemaVersion": "2018-10-08",
+      "Id": "arn:aws:securityhub:us-east-1:999888777666:product/aws/macie/finding/macie-001",
+      "ProductArn": "arn:aws:securityhub:us-east-1::product/aws/macie",
+      "AwsAccountId": "999888777666",
+      "Severity": {"Label": "MEDIUM"},
+      "Title": "S3 bucket has public read access",
+      "Description": "An S3 bucket has public read ACL configured.",
+      "Resources": [
+        {"Id": "arn:aws:s3:::my-public-bucket", "Type": "AwsS3Bucket"}
+      ],
+      "Region": "us-east-1",
+      "CreatedAt": "2026-05-01T10:00:00.000Z"
+    }
+  ]
+}

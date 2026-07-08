@@ -1,0 +1,15 @@
+{
+  "source": "aws.cloudwatch",
+  "detail-type": "CloudWatch Alarm State Change",
+  "account": "123456789012",
+  "region": "us-east-1",
+  "time": "2026-04-22T21:06:00Z",
+  "resources": [],
+  "detail": {
+    "alarmName": "TargetTracking-service/myapp/api-AlarmHigh-abc123def456",
+    "state": {
+      "value": "ALARM",
+      "reason": "Target tracking scale-out triggered"
+    }
+  }
+}

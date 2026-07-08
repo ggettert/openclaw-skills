@@ -1,6 +1,6 @@
 ---
 name: aws-alert-handler
-description: "Normalize AWS alerts (Security Hub ASFF, Inspector v2, CloudWatch alarms) into a consistent JSON shape. Auto-unwraps SNS/EventBridge envelopes."
+description: "Normalize AWS alerts (Security Hub ASFF, Inspector v2, CloudWatch) into normalized-alert-v0; unwraps SNS/EventBridge for triage."
 ---
 
 # AWS Alert Handler
@@ -69,7 +69,12 @@ canary state changes). When this happens, `parse-alert.sh` exits 10 and
 stdout is:
 
 ```json
-{ "skip": "non-incident-alarm", "reason": "...", "alarm_name": "..." }
+{
+  "skip": "non-incident-alarm",
+  "reason": "ecs-target-tracking-autoscaling",
+  "alarm_name": "TargetTracking-...",
+  "note": "Routine autoscaling or operational-machinery alarm. Skill should not invoke incident-triage for this event."
+}
 ```
 
 On exit 10, drop the event: do not invoke downstream handling, do not
@@ -80,6 +85,19 @@ post to chat.
 If `incident-triage` is installed and the alert warrants triage, invoke
 it and pass the full normalized payload — the shape includes everything
 triage needs to classify, scope, correlate, investigate, and advise.
+
+## Testing
+
+Fixture-based tests for all three parsers, SNS envelope handling, skip sentinels,
+and error cases live in `tests/`. Run them with:
+
+```bash
+bash tests/run-tests.sh
+```
+
+Dependencies: `bash`, `jq`. Each test pipes a known JSON fixture through
+`parse-alert.sh` and asserts the exit code and/or specific output fields.
+Add fixtures under `tests/fixtures/` to extend coverage.
 
 ## Works well with
 

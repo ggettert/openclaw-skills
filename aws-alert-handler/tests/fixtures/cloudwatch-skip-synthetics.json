@@ -1,0 +1,15 @@
+{
+  "source": "aws.cloudwatch",
+  "detail-type": "CloudWatch Alarm State Change",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "time": "2026-04-22T21:07:00Z",
+  "resources": [],
+  "detail": {
+    "alarmName": "CloudWatchSynthetics-myapp-healthcheck-canary",
+    "state": {
+      "value": "ALARM",
+      "reason": "Canary run failed"
+    }
+  }
+}

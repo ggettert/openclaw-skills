@@ -1,0 +1,10 @@
+{
+  "AlarmName": "prod-db-latency",
+  "AlarmDescription": "Database read latency above threshold",
+  "AWSAccountId": "123456789012",
+  "NewStateValue": "ALARM",
+  "NewStateReason": "Threshold Crossed: 1 datapoint >= 500",
+  "StateChangeTime": "2026-04-22T21:05:00.000+0000",
+  "Region": "US West (Oregon)",
+  "OldStateValue": "OK"
+}

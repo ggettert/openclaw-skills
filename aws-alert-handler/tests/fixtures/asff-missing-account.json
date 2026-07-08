@@ -1,0 +1,9 @@
+{
+  "SchemaVersion": "2018-10-08",
+  "Id": "arn:aws:securityhub:us-west-2:finding/no-account",
+  "ProductArn": "arn:aws:securityhub:us-west-2::product/aws/guardduty",
+  "Severity": {"Label": "LOW"},
+  "Title": "Test finding — no AwsAccountId",
+  "Description": "This fixture is missing the required AwsAccountId field.",
+  "Resources": []
+}

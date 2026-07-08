@@ -1,0 +1,18 @@
+{
+  "findingArn": "arn:aws:inspector2:us-west-2:123456789012:finding/xyz789",
+  "severity": "MEDIUM",
+  "type": "NETWORK_REACHABILITY",
+  "awsAccountId": "123456789012",
+  "title": "Port 22 reachable from internet on i-xyz789",
+  "description": "The SSH port (22) is reachable from the internet on EC2 instance i-xyz789.",
+  "status": "SUPPRESSED",
+  "firstObservedAt": "2026-03-01T00:00:00.000Z",
+  "updatedAt": "2026-03-15T12:00:00.000Z",
+  "resources": [
+    {
+      "id": "arn:aws:ec2:us-west-2:123456789012:instance/i-xyz789",
+      "type": "AWS_EC2_INSTANCE",
+      "region": "us-west-2"
+    }
+  ]
+}
