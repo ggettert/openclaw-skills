@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 1: Validate skill structure, frontmatter, shell syntax, Python syntax
+  # ─────────────────────────────────────────────────────────────────────────
+  validate:
+    name: Validate skills
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run skill validation
+        run: python3 .github/scripts/validate-skills.py
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 2: ClawHub dry-run (PRs only — shows publish plan, no upload)
+  #   Uses the official reusable workflow from openclaw/clawhub.
+  #   No secret required for dry-run mode.
+  # ─────────────────────────────────────────────────────────────────────────
+  dry-run-publish:
+    name: ClawHub publish dry-run
+    needs: validate
+    if: github.event_name == 'pull_request'
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v0.23.1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      root: "."
+      dry_run: true
+      owner: ggettert

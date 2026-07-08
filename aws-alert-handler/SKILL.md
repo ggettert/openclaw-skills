@@ -1,10 +1,6 @@
 ---
 name: aws-alert-handler
-description: >
-  Normalize Security Hub ASFF, Inspector v2, and CloudWatch alarm JSON
-  into a consistent shape. Auto-unwraps SNS and EventBridge envelopes.
-  Use when an AWS alert from any delivery path needs structured fields,
-  or before handing off to `incident-triage`.
+description: "Normalize AWS alerts (Security Hub ASFF, Inspector v2, CloudWatch alarms) into a consistent JSON shape. Auto-unwraps SNS/EventBridge envelopes."
 ---
 
 # AWS Alert Handler

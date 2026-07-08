@@ -1,0 +1,45 @@
+name: Publish to ClawHub
+
+# Triggered manually. Uses the official openclaw/clawhub reusable workflow.
+#
+# Inputs:
+#   skill_path  — Path to one skill folder (e.g. "aws-ecs-monitor").
+#                 Leave blank to publish all new/changed skills.
+#
+# Required secret:
+#   CLAWHUB_TOKEN — ClawHub API token (clh_...). Set via:
+#                   gh secret set CLAWHUB_TOKEN
+#
+# The reusable workflow fingerprint-checks each skill against what's already
+# on ClawHub and skips skills that haven't changed. New skills default to
+# v1.0.0; changed skills auto-increment the patch version.
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill_path:
+        description: >
+          Path to one skill folder to publish (e.g. "aws-ecs-monitor").
+          Leave blank to publish all new/changed skills.
+        required: false
+        default: ""
+
+concurrency:
+  # Only one publish at a time; do not cancel in-progress runs.
+  group: publish-clawhub
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish skill(s) to ClawHub
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v0.23.1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      root: "."
+      dry_run: false
+      owner: ggettert
+      skill_path: ${{ inputs.skill_path }}
+    secrets:
+      clawhub_token: ${{ secrets.CLAWHUB_TOKEN }}
