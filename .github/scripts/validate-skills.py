@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """validate-skills.py — CI validation for AgentSkills in this repo.
 
-Checks every directory containing a SKILL.md for:
+Checks every direct child directory of the repo root that contains a SKILL.md for:
   1. YAML frontmatter presence and parseability
   2. Required fields: name, description
   3. Description length <= 160 bytes
@@ -34,6 +34,11 @@ def parse_frontmatter(text: str) -> "dict[str, str] | None":
     - Simple scalar:  key: value
     - Quoted scalar:  key: "value" or key: 'value'
     - Block scalars:  key: >   or  key: |  (folded/literal; collects indented lines)
+
+    Note: block scalar detection matches the literal YAML characters ``>`` / ``|``
+    (and their chomp/clip variants) as they appear in raw file content.  HTML
+    entity encoding (e.g. ``&gt;``) is never produced by raw YAML on disk and
+    is not handled here.
     """
     if not text.startswith("---"):
         return None
