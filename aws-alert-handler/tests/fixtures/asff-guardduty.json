@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": "2018-10-08",
+  "Id": "arn:aws:guardduty:us-west-2:123456789012:detector/abc/finding/def",
+  "ProductArn": "arn:aws:securityhub:us-west-2::product/aws/guardduty",
+  "AwsAccountId": "123456789012",
+  "Severity": {"Label": "HIGH", "Normalized": 70},
+  "Title": "SSH brute force attempt on i-abc123",
+  "Description": "An EC2 instance is the target of SSH brute force attacks from a known malicious IP.",
+  "Resources": [
+    {"Id": "arn:aws:ec2:us-west-2:123456789012:instance/i-abc123", "Type": "AwsEc2Instance", "Region": "us-west-2"}
+  ],
+  "Region": "us-west-2",
+  "CreatedAt": "2026-04-22T21:04:00.000Z"
+}

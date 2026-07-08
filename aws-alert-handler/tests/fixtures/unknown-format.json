@@ -1,0 +1,5 @@
+{
+  "SomeRandomField": "this payload matches no known alert shape",
+  "AnotherField": 42,
+  "nested": {"key": "value"}
+}

@@ -1,0 +1,8 @@
+{
+  "Type": "Notification",
+  "MessageId": "sns-msg-001",
+  "TopicArn": "arn:aws:sns:us-west-2:123456789012:security-alerts",
+  "Subject": "Security Hub Finding",
+  "Message": "{\"SchemaVersion\":\"2018-10-08\",\"Id\":\"arn:aws:guardduty:us-west-2:123456789012:detector/abc/finding/sns-wrapped\",\"ProductArn\":\"arn:aws:securityhub:us-west-2::product/aws/guardduty\",\"AwsAccountId\":\"123456789012\",\"Severity\":{\"Label\":\"LOW\"},\"Title\":\"Test via SNS wrapper\",\"Description\":\"Unwrapped from SNS Notification envelope.\",\"Resources\":[],\"Region\":\"us-west-2\",\"CreatedAt\":\"2026-01-01T00:00:00.000Z\"}",
+  "Timestamp": "2026-01-01T00:00:00.000Z"
+}
