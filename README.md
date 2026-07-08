@@ -37,4 +37,4 @@ Issues and PRs welcome. Feature requests for specific skills: please file agains
 
 ## License
 
-Apache-2.0. See [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).
