@@ -117,6 +117,18 @@ scripts/fetch-reviews.sh https://github.com/owner/repo/pull/123
 
 ---
 
+## Shell requirements
+
+The workflow file (`pr-review-workflow.lobster`) uses bash parameter expansion
+syntax — specifically `${VAR:+word}` (expand `word` only when `VAR` is set and
+non-empty) — in step `command` strings.  Lobster must execute those commands
+through a **bash** shell (not `sh` or `dash`); the expansion is a bash-ism
+that is not universally portable across POSIX shells.  Lobster's default
+executor uses `bash` on Linux/macOS, so this works without extra configuration
+in standard environments.
+
+---
+
 ## Installing Lobster
 
 ```bash

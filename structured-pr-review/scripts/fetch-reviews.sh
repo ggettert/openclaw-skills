@@ -70,7 +70,6 @@ fi
 
 # Resolve PR number (gh pr view returns it reliably for both URL and number inputs)
 _STDERR_TMP=$(mktemp)
-trap 'rm -f "$_STDERR_TMP"' EXIT
 PR_META_OUT=$(gh pr view "$PR" "${REPO_ARGS[@]}" --json number,url 2>"$_STDERR_TMP") || {
   echo "fetch-reviews.sh: gh pr view failed: $(cat "$_STDERR_TMP")" >&2
   exit 2
@@ -95,7 +94,8 @@ fi
 # Fetch review-level comments and inline comments
 # ---------------------------------------------------------------------------
 _API_STDERR_TMP=$(mktemp)
-trap 'rm -f "${_STDERR_TMP:-}" "$_API_STDERR_TMP"' EXIT
+_cleanup() { rm -f "${_STDERR_TMP:-}" "$_API_STDERR_TMP"; }
+trap _cleanup EXIT
 REVIEWS_OUT=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
   --paginate 2>"$_API_STDERR_TMP") || {
   echo "fetch-reviews.sh: gh api reviews failed: $(cat "$_API_STDERR_TMP")" >&2

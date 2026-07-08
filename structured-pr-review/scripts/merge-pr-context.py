@@ -22,30 +22,56 @@ Exit codes:
     0 — success (pr blob present; ci/reviews optional)
     1 — partial — pr blob present but optional blobs missing
     2 — error — no valid blobs, or required pr blob absent
+
+Environment:
+    MERGE_DEBUG=1 — print skipped/unrecognised lines and sources to stderr
 """
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import datetime, timezone
 
 
+_DEBUG = bool(os.environ.get("MERGE_DEBUG"))
+
+
 def _parse_stdin() -> dict[str, dict]:
-    """Return {source: blob} for all recognised sources read from stdin."""
+    """Return {source: blob} for all recognised sources read from stdin.
+
+    When MERGE_DEBUG=1 is set in the environment, lines that are skipped
+    (empty, null, unrecognised JSON, unknown source) are printed to stderr
+    with a brief explanation, which aids troubleshooting pipeline issues.
+    """
     blobs: dict[str, dict] = {}
-    for line in sys.stdin:
-        line = line.strip()
-        if not line or line in ("{}", "null"):
+    for lineno, line in enumerate(sys.stdin, 1):
+        raw = line.strip()
+        if not raw or raw in ("{}", "null"):
+            if _DEBUG and raw:
+                print(f"[MERGE_DEBUG] line {lineno}: skipped trivial blob: {raw!r}",
+                      file=sys.stderr)
             continue
         try:
-            obj = json.loads(line)
-        except json.JSONDecodeError:
+            obj = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            if _DEBUG:
+                preview = raw[:120] + ("..." if len(raw) > 120 else "")
+                print(f"[MERGE_DEBUG] line {lineno}: JSON parse error ({exc}) — {preview!r}",
+                      file=sys.stderr)
             continue
         if not isinstance(obj, dict):
+            if _DEBUG:
+                print(f"[MERGE_DEBUG] line {lineno}: skipped non-object value (type={type(obj).__name__})",
+                      file=sys.stderr)
             continue
         src = obj.get("source", "")
         if src in ("fetch-pr", "fetch-ci", "fetch-reviews"):
             blobs[src] = obj
+        else:
+            if _DEBUG:
+                print(f"[MERGE_DEBUG] line {lineno}: unrecognised source={src!r} — skipped",
+                      file=sys.stderr)
     return blobs
 
 

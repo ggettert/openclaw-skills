@@ -66,7 +66,8 @@ fi
 
 # _component — run a data-fetch sub-script, absorbing exit 1 (no-data signal)
 # so that set -e does not abort the group before all components contribute.
-# Exit codes ≥2 (real errors) are propagated unchanged.
+# Exit-code contract: exit 1 is absorbed (soft signal — e.g. no reviews yet,
+# checks failing/pending); exit ≥2 is propagated unchanged (real error).
 _component() {
   local _rc=0
   "$@" || _rc=$?

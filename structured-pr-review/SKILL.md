@@ -89,6 +89,6 @@ This skill ships with generic review layers. Customize for your team:
 ## Works Well With
 
 - **terraform-engineer** — Terraform authoring best practices, module patterns, testing strategies
-- **conventional-commits** — commit message format conventions (useful when addressing reviews)
 - **github** (built-in) — general `gh` CLI operations for PRs, issues, and CI runs
+- Follow your team's commit message conventions when addressing reviews (conventional commits style works well)
 - **gh-issues** (built-in) — automated PR monitoring and review spawning

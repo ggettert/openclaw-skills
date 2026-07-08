@@ -73,7 +73,6 @@ fi
 
 if [[ -z "$SHA" ]]; then
   _STDERR_TMP=$(mktemp)
-  trap 'rm -f "$_STDERR_TMP"' EXIT
   SHA_OUT=$(gh pr view "$PR" "${REPO_ARGS[@]}" --json headRefOid 2>"$_STDERR_TMP") || {
     echo "fetch-ci.sh: gh pr view failed: $(cat "$_STDERR_TMP")" >&2
     exit 2
@@ -91,7 +90,8 @@ fi
 # Fetch check runs via GitHub API
 # ---------------------------------------------------------------------------
 _API_STDERR_TMP=$(mktemp)
-trap 'rm -f "${_STDERR_TMP:-}" "$_API_STDERR_TMP"' EXIT
+_cleanup() { rm -f "${_STDERR_TMP:-}" "$_API_STDERR_TMP"; }
+trap _cleanup EXIT
 CHECK_OUT=$(gh api "repos/${REPO}/commits/${SHA}/check-runs" \
   --paginate --jq '.check_runs' 2>"$_API_STDERR_TMP") || {
   echo "fetch-ci.sh: gh api check-runs failed: $(cat "$_API_STDERR_TMP")" >&2
@@ -101,6 +101,11 @@ CHECK_OUT=$(gh api "repos/${REPO}/commits/${SHA}/check-runs" \
 # ---------------------------------------------------------------------------
 # Build JSON + determine overall status
 # ---------------------------------------------------------------------------
+# Disable errexit around the command substitution: python3 exits 1 for
+# failing/pending checks (a soft signal, not an error).  With set -e active,
+# bash would abort on that non-zero exit before PYTHON_RC=$? runs — mirroring
+# the pattern used in fetch-reviews.sh.
+set +e
 RESULT_JSON=$(SHA="$SHA" REPO="$REPO" CHECK_RAW="$CHECK_OUT" python3 - <<'PY'
 import json, os, sys
 
@@ -169,6 +174,7 @@ if overall in ("fail", "pending"):
 PY
 )
 PYTHON_RC=$?
+set -e
 
 printf '%s\n' "$RESULT_JSON"
 exit $PYTHON_RC
