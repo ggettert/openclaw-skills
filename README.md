@@ -7,8 +7,7 @@ AgentSkills I've published to [ClawHub](https://clawhub.ai/ggettert). This repo 
 | Skill | Description |
 |---|---|
 | [`aws-alert-handler`](./aws-alert-handler/) | Normalize AWS alert JSON (Security Hub ASFF, Inspector v2, CloudWatch alarms) into a consistent shape for downstream triage. |
-| [`aws-ecs-monitor`](./aws-ecs-monitor/) | AWS ECS health monitoring with CloudWatch log analysis — ECS services, ALB targets, SSL certs, ecs-health-v0 JSON. |
-| [`incident-triage`](https://clawhub.ai/ggettert/incident-triage) | Structured 5-step incident triage (classify → scope → correlate → investigate → act). Available separately on ClawHub; source is not included here yet. |
+| [`incident-triage`](./incident-triage/) | Structured 5-step incident triage (classify, scope, correlate, investigate, act) for alerts from any monitoring source. Customizable escalation and runbook. |
 | [`structured-pr-review`](./structured-pr-review/) | Layered PR code review with severity tiers (MUST FIX/SHOULD FIX/SUGGESTION) and a mode for addressing reviewer comments. Default path uses `gh` CLI only; optional Lobster pipeline for parallel data gathering. |
 
 ## Interfaces
@@ -19,7 +18,6 @@ contracts so producers and consumers can evolve independently.
 | Interface | Status | Description |
 |---|---|---|
 | [`normalized-alert-v0`](./interfaces/normalized-alert-v0.md) | pre-stable | Common shape for AWS alerts after format-specific parsing. Produced by `aws-alert-handler`, consumed by `incident-triage` and future routing/filtering skills. |
-| [`ecs-health-v0`](./interfaces/ecs-health-v0.md) | pre-stable | Common shape for ECS health reports. Also mirrored under `aws-ecs-monitor/references/` so the standalone ClawHub skill includes its schema. |
 
 ## Installing
 
