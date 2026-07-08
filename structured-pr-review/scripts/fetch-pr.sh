@@ -65,10 +65,12 @@ fi
 # ---------------------------------------------------------------------------
 # Fetch PR metadata
 # ---------------------------------------------------------------------------
+_STDERR_TMP=$(mktemp)
+trap 'rm -f "$_STDERR_TMP"' EXIT
 PR_META_OUT=$(gh pr view "$PR" "${REPO_ARGS[@]}" \
   --json number,title,body,headRefName,baseRefName,headRefOid,url,files,additions,deletions,state \
-  2>&1) || {
-  echo "fetch-pr.sh: gh pr view failed: $PR_META_OUT" >&2
+  2>"$_STDERR_TMP") || {
+  echo "fetch-pr.sh: gh pr view failed: $(cat "$_STDERR_TMP")" >&2
   exit 2
 }
 

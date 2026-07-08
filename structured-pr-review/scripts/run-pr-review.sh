@@ -3,6 +3,7 @@
 #
 # Detects whether Lobster is available and uses the structured workflow when
 # it is; falls back to the direct pipe-through pattern otherwise.
+# Lobster workflow failures also fall back to the direct path (with a warning).
 # In both cases the output is a pr-context-v0 JSON blob on stdout which the
 # agent uses for its structured review analysis.
 #
@@ -60,6 +61,30 @@ if [[ -z "$PR" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Helpers (used by both the Lobster path and the direct fallback)
+# ---------------------------------------------------------------------------
+
+# _component — run a data-fetch sub-script, absorbing exit 1 (no-data signal)
+# so that set -e does not abort the group before all components contribute.
+# Exit codes ≥2 (real errors) are propagated unchanged.
+_component() {
+  local _rc=0
+  "$@" || _rc=$?
+  return $(( _rc == 1 ? 0 : _rc ))
+}
+
+# run_direct — collect PR context via individual fetch scripts without Lobster.
+run_direct() {
+  local _repo_args=()
+  [[ -n "$REPO" ]] && _repo_args=(--repo "$REPO")
+  {
+    _component "$SCRIPT_DIR/fetch-pr.sh"      "$PR" "${_repo_args[@]}"
+    _component "$SCRIPT_DIR/fetch-ci.sh"      "$PR" "${_repo_args[@]}"
+    _component "$SCRIPT_DIR/fetch-reviews.sh" "$PR" "${_repo_args[@]}"
+  } | "$SCRIPT_DIR/merge-pr-context.py"
+}
+
+# ---------------------------------------------------------------------------
 # Lobster detection
 # ---------------------------------------------------------------------------
 _LOBSTER_BIN=""
@@ -67,7 +92,7 @@ if ! $FORCE_DIRECT; then
   if command -v lobster >/dev/null 2>&1; then
     _LOBSTER_BIN="lobster"
   elif command -v npx >/dev/null 2>&1 && npx --no-install @clawdbot/lobster version >/dev/null 2>&1; then
-    _LOBSTER_BIN="npx @clawdbot/lobster"
+    _LOBSTER_BIN="npx --no-install @clawdbot/lobster"
   fi
 fi
 
@@ -115,30 +140,30 @@ PY
 
   cd "$SKILL_DIR"
 
-  # Normal / tool-mode: capture Lobster stdout and pass it through.
-  # merge-pr-context.py exits 1 (partial) when optional blobs are absent;
-  # lobster-safe-run.sh absorbs that so Lobster exits 0 — but we want to
-  # propagate the partial signal.  We therefore inspect the schema field
-  # in the output and set exit 1 ourselves when ci/reviews sections are
-  # empty, mirroring what merge-pr-context.py would have signalled.
+  # Capture Lobster stdout to a temp file to avoid hitting OS env-size limits
+  # when forwarding large PR diffs through environment variables.
+  _LOBSTER_TMPFILE=$(mktemp)
+  _CONTEXT_TMPFILE=$(mktemp)
+  trap 'rm -f "$_LOBSTER_TMPFILE" "$_CONTEXT_TMPFILE"' EXIT
+
   LOBSTER_RC=0
-  LOBSTER_OUT=$( "${LOBSTER_CMD[@]}" ) || LOBSTER_RC=$?
+  "${LOBSTER_CMD[@]}" > "$_LOBSTER_TMPFILE" || LOBSTER_RC=$?
 
   if [[ $LOBSTER_RC -ne 0 ]]; then
-    echo "run-pr-review.sh: Lobster workflow failed (exit $LOBSTER_RC)" >&2
-    # Surface whatever partial output Lobster produced
-    [[ -n "$LOBSTER_OUT" ]] && printf '%s\n' "$LOBSTER_OUT"
-    exit 2
+    echo "run-pr-review.sh: Lobster workflow failed (exit $LOBSTER_RC); falling back to direct path" >&2
+    # Surface whatever Lobster produced to stderr for inspection
+    [[ -s "$_LOBSTER_TMPFILE" ]] && cat "$_LOBSTER_TMPFILE" >&2
+    run_direct
+    exit $?
   fi
 
   # Extract the context JSON from Lobster output. Lobster may emit either:
   #   - a compact JSON object per line
   #   - a pretty-printed JSON object
   #   - a JSON array containing step outputs / final context objects
-  CONTEXT_JSON=$(LOBSTER_OUT="$LOBSTER_OUT" python3 - <<'PY'
-import json, os
-
-raw = os.environ.get("LOBSTER_OUT", "")
+  # Read the Lobster output from the temp file (not an env var) to handle large diffs.
+  python3 - "$_LOBSTER_TMPFILE" <<'PY' > "$_CONTEXT_TMPFILE"
+import json, sys
 
 
 def find_context(obj):
@@ -157,6 +182,10 @@ def find_context(obj):
             if found is not None:
                 return found
     return None
+
+
+with open(sys.argv[1]) as fh:
+    raw = fh.read()
 
 try:
     parsed = json.loads(raw)
@@ -180,23 +209,26 @@ if context is None:
 if context is not None:
     print(json.dumps(context))
 PY
-)
 
-  if [[ -z "$CONTEXT_JSON" ]]; then
-    # No pr-context-v0 found — print raw output for inspection
-    printf '%s\n' "$LOBSTER_OUT"
-    exit 2
+  if [[ ! -s "$_CONTEXT_TMPFILE" ]]; then
+    # No pr-context-v0 found — surface raw output and fall back to direct path
+    echo "run-pr-review.sh: no pr-context-v0 found in Lobster output; falling back to direct path" >&2
+    [[ -s "$_LOBSTER_TMPFILE" ]] && cat "$_LOBSTER_TMPFILE" >&2
+    run_direct
+    exit $?
   fi
 
-  printf '%s\n' "$CONTEXT_JSON"
+  cat "$_CONTEXT_TMPFILE"
 
-  # Detect partial output (ci or reviews sections empty/none)
-  PARTIAL=$(CONTEXT_JSON="$CONTEXT_JSON" python3 - <<'PY'
-import json, os, sys
-try:
-    d = json.loads(os.environ.get("CONTEXT_JSON", ""))
-except json.JSONDecodeError:
-    sys.exit(0)
+  # Detect partial output (ci or reviews sections empty/none).
+  # Read from the temp file rather than an env var to handle large contexts.
+  PARTIAL=$(python3 - "$_CONTEXT_TMPFILE" <<'PY'
+import json, sys
+with open(sys.argv[1]) as fh:
+    try:
+        d = json.load(fh)
+    except json.JSONDecodeError:
+        sys.exit(0)
 present = set(d.get("blobs_present", []))
 if "fetch-ci" not in present or "fetch-reviews" not in present:
     print("partial")
@@ -208,21 +240,4 @@ fi
 # ---------------------------------------------------------------------------
 # Direct fallback path (no Lobster)
 # ---------------------------------------------------------------------------
-
-# _component — run a data-fetch sub-script, absorbing exit 1 (no-data signal)
-# so that set -e does not abort the group before all components contribute.
-# Exit codes ≥2 (real errors) are propagated unchanged.
-_component() {
-  local _rc=0
-  "$@" || _rc=$?
-  return $(( _rc == 1 ? 0 : _rc ))
-}
-
-REPO_ARGS=()
-[[ -n "$REPO" ]] && REPO_ARGS=(--repo "$REPO")
-
-{
-  _component "$SCRIPT_DIR/fetch-pr.sh" "$PR" "${REPO_ARGS[@]}"
-  _component "$SCRIPT_DIR/fetch-ci.sh" "$PR" "${REPO_ARGS[@]}"
-  _component "$SCRIPT_DIR/fetch-reviews.sh" "$PR" "${REPO_ARGS[@]}"
-} | "$SCRIPT_DIR/merge-pr-context.py"
+run_direct

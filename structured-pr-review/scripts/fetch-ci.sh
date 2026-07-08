@@ -72,8 +72,10 @@ if [[ -z "$REPO" && "$PR" == https://github.com/* ]]; then
 fi
 
 if [[ -z "$SHA" ]]; then
-  SHA_OUT=$(gh pr view "$PR" "${REPO_ARGS[@]}" --json headRefOid 2>&1) || {
-    echo "fetch-ci.sh: gh pr view failed: $SHA_OUT" >&2
+  _STDERR_TMP=$(mktemp)
+  trap 'rm -f "$_STDERR_TMP"' EXIT
+  SHA_OUT=$(gh pr view "$PR" "${REPO_ARGS[@]}" --json headRefOid 2>"$_STDERR_TMP") || {
+    echo "fetch-ci.sh: gh pr view failed: $(cat "$_STDERR_TMP")" >&2
     exit 2
   }
   SHA=$(printf '%s' "$SHA_OUT" | python3 -c \
@@ -88,9 +90,11 @@ fi
 # ---------------------------------------------------------------------------
 # Fetch check runs via GitHub API
 # ---------------------------------------------------------------------------
+_API_STDERR_TMP=$(mktemp)
+trap 'rm -f "${_STDERR_TMP:-}" "$_API_STDERR_TMP"' EXIT
 CHECK_OUT=$(gh api "repos/${REPO}/commits/${SHA}/check-runs" \
-  --paginate --jq '.check_runs' 2>&1) || {
-  echo "fetch-ci.sh: gh api check-runs failed: $CHECK_OUT" >&2
+  --paginate --jq '.check_runs' 2>"$_API_STDERR_TMP") || {
+  echo "fetch-ci.sh: gh api check-runs failed: $(cat "$_API_STDERR_TMP")" >&2
   exit 2
 }
 

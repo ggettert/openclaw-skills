@@ -1,11 +1,11 @@
 ---
 name: structured-pr-review
-description: "Layered PR code review with severity tiers (MUST FIX/SHOULD FIX/SUGGESTION) and a second mode for addressing reviewer comments. Uses only gh CLI."
+description: "Layered PR code review with severity tiers (MUST FIX/SHOULD FIX/SUGGESTION) and addressing-mode. Default: gh CLI only; optional Lobster pipeline."
 ---
 
 # Structured PR Review
 
-Two modes: giving reviews and addressing review comments. No external dependencies — uses `gh` CLI only.
+Two modes: giving reviews and addressing review comments. The default/fallback path uses `gh` CLI only — no extra dependencies. An optional Lobster pipeline parallelises data gathering when Lobster (Node/npx) is available; see [references/lobster-integration.md](references/lobster-integration.md).
 
 ## Data gathering (optional Lobster pipeline)
 
