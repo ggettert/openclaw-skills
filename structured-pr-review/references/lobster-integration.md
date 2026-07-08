@@ -131,6 +131,8 @@ in standard environments.
 
 ## Installing Lobster
 
+Lobster source lives at `github.com/openclaw/lobster`; the npm package is currently published as `@clawdbot/lobster`.
+
 ```bash
 npm install -g @clawdbot/lobster
 # or, without a global install:

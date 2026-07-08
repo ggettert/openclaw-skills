@@ -1,0 +1,5 @@
+{
+  "host": "api.example.com",
+  "days_to_expiry": 87,
+  "ok": true
+}

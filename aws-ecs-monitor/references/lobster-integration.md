@@ -89,6 +89,8 @@ scripts/run-health-check.sh my-cluster --no-lobster
 
 ## Installing Lobster
 
+Lobster source lives at `github.com/openclaw/lobster`; the npm package is currently published as `@clawdbot/lobster`.
+
 ```bash
 npm install -g @clawdbot/lobster
 lobster doctor   # verify

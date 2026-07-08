@@ -13,7 +13,8 @@
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SAFE_RUN="$SCRIPT_DIR/../scripts/lobster-safe-run.sh"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SAFE_RUN="$REPO_ROOT/structured-pr-review/scripts/lobster-safe-run.sh"
 
 PASS=0
 FAIL=0

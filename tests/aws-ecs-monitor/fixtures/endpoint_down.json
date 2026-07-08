@@ -1,0 +1,6 @@
+{
+  "url": "https://api.example.com/health",
+  "http_status": 0,
+  "response_time_ms": 10001,
+  "ok": false
+}

@@ -1,0 +1,12 @@
+{
+  "cluster": "staging-cluster",
+  "region": "us-east-1",
+  "generated_at": "2026-07-07T19:00:00Z",
+  "overall_status": "healthy",
+  "services": [
+    {"name": "api", "running": 2, "desired": 2, "status": "ACTIVE", "health": "healthy"}
+  ],
+  "targets": [
+    {"target_group": "api-tg", "healthy_count": 0, "unhealthy_count": 0, "health": "empty"}
+  ]
+}
