@@ -10,14 +10,14 @@
 # Exit: 0 if all tests pass, 1 if any fail.
 #
 # Usage:
-#   bash tests/run-tests.sh          # from skill root
-#   ./tests/run-tests.sh             # from skill root (if executable)
+#   bash tests/aws-alert-handler/run-tests.sh  # from repo root
 
 set -uo pipefail
 # Note: -e intentionally omitted — we assert on non-zero exits in several tests.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILL_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+SKILL_DIR="${REPO_ROOT}/aws-alert-handler"
 FIXTURES_DIR="${SCRIPT_DIR}/fixtures"
 PARSE="${SKILL_DIR}/scripts/parse-alert.sh"
 

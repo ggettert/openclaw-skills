@@ -19,7 +19,8 @@ import sys
 import textwrap
 import unittest
 
-SCRIPT = os.path.join(os.path.dirname(__file__), "..", "scripts", "merge-pr-context.py")
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SCRIPT = os.path.join(REPO_ROOT, "structured-pr-review", "scripts", "merge-pr-context.py")
 
 FETCH_PR_BLOB = json.dumps({
     "source": "fetch-pr",

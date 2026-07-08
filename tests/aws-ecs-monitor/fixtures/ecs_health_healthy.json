@@ -1,0 +1,13 @@
+{
+  "cluster": "prod-cluster",
+  "region": "us-west-2",
+  "generated_at": "2026-07-07T18:00:00Z",
+  "overall_status": "healthy",
+  "services": [
+    {"name": "api",    "running": 3, "desired": 3, "status": "ACTIVE", "health": "healthy"},
+    {"name": "worker", "running": 2, "desired": 2, "status": "ACTIVE", "health": "healthy"}
+  ],
+  "targets": [
+    {"target_group": "api-tg", "healthy_count": 3, "unhealthy_count": 0, "health": "healthy"}
+  ]
+}
