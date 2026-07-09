@@ -1,21 +1,14 @@
 name: Publish Skills to ClawHub
 
 # Triggers:
-#   - push to main, scoped to skill directories so unrelated commits are skipped
-#   - workflow_dispatch for manual one-offs (optional skill_path narrows to one skill)
+#   - workflow_dispatch only (manual publish via GitHub Actions UI or API)
+#   - Push trigger intentionally removed: auto-publish on merge is too risky for
+#     production skill distribution. Use manual dispatch to control timing.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "aws-alert-handler/**"
-      - "incident-triage/**"
-      - "structured-pr-review/**"
-      - "interfaces/**"
   workflow_dispatch:
     inputs:
       skill_path:
-        description: "Optional: relative path to one skill folder (e.g. aws-alert-handler). Leave blank to publish all changed skills."
+        description: "Optional: relative path to one skill folder (e.g. aws-alert-handler). Leave blank to publish all new/changed skills."
         required: false
         default: ""
 
