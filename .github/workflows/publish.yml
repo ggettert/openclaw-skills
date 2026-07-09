@@ -1,0 +1,45 @@
+name: Publish Skills to ClawHub
+
+# Triggers:
+#   - push to main, scoped to skill directories so unrelated commits are skipped
+#   - workflow_dispatch for manual one-offs (optional skill_path narrows to one skill)
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "aws-alert-handler/**"
+      - "incident-triage/**"
+      - "structured-pr-review/**"
+      - "interfaces/**"
+  workflow_dispatch:
+    inputs:
+      skill_path:
+        description: "Optional: relative path to one skill folder (e.g. aws-alert-handler). Leave blank to publish all changed skills."
+        required: false
+        default: ""
+
+# Prevent overlapping publishes — only the latest push wins.
+concurrency:
+  group: clawhub-publish
+  cancel-in-progress: true
+
+# Minimal permissions at the workflow level; the reusable job sets its own.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to ClawHub
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@v0.23.1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      root: "."
+      dry_run: false
+      owner: "ggettert"
+      skill_path: ${{ inputs.skill_path || '' }}
+    secrets:
+      clawhub_token: ${{ secrets.CLAWHUB_TOKEN }}
